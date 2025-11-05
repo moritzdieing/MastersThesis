@@ -1,6 +1,8 @@
 data/*
 !data/CHELSA/readme.md
 uv.lock
+*.npy
+*.h5
 
 # Python-generated files
 __pycache__/
