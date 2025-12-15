@@ -5,6 +5,8 @@ import xarray as xr
 import numpy as np
 import math
 import h5py
+from joblib import Parallel, delayed
+
 
 from synthetic_distribution_model.simulator import load_environmental_covariates, sample_individual_counts, compute_species_suitability
 
@@ -38,20 +40,20 @@ def initialize_generation(num_species=1000, key=None, path=PATH_ENV_COVARIATES, 
 def generate_training_data_flat(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, sampling_rate=1):
     species_array, env_array = initialize_generation(num_species, key, path, load)
 
-    split_value = 144 # leads to just a few points lost (as it does not perfectly divide sides)
+    split_value = 144 # leads to just a few points lost (as it does not perfectly divide sides) but nec. to not run into RAM issues
     split_env_array = extract_tiles(env_array, split_value, split_value)
     split_species_array = extract_tiles(species_array, split_value, split_value)
 
     num_hill_values = 3
-    tile_size = 64 # currently use 2**x for tile size
+    tile_size = 32 # try 32 instead of 64. Maybe this will improve overall performance
     stride = 3
+    target_granularity = 1
 
     # TODO: maybe here in separate folder
-    full_final_path = PATH_FINAL_DATA + f'training_data_flat_hill_64_sr{sampling_rate:.1f}.h5'
+    full_final_path = PATH_FINAL_DATA + f'training_data_flat_hill_x{tile_size}_y{int(tile_size/target_granularity)}_sr{sampling_rate:.1f}.h5'
 
-    # work with target_steps=[1] to have only a single Y dataset of correct size
-    create_initial_dataset(full_final_path, tile_size, [1], num_hill_values)
-    augmentation = 10 if sampling_rate != 1 else 1
+    create_initial_dataset(full_final_path, tile_size, [target_granularity], num_hill_values)
+    augmentation = 6 if sampling_rate != 1 else 1
 
     for idx_out, (env_split, species_split) in enumerate(zip(split_env_array, split_species_array)):
         tiles_feat = extract_tiles(env_split, tile_size, stride)
@@ -65,12 +67,31 @@ def generate_training_data_flat(num_species=1000, key=None, path=PATH_ENV_COVARI
                 append_to_dataset(Xdset, tiles_feat)
                 print(f"Appended to dataset X.")
                 if sampling_rate != 1:
-                    tiles_target = np.stack([create_partial_observation(tile_target, sampling_rate) for tile_target in tiles_target])
-                tiles_target_stacked = np.stack([np.stack([reduce_to_species_count(tile_target, 1, i) for i in range(0,num_hill_values)]) for tile_target in tiles_target])
+                    tiles_target = np.stack(
+                        Parallel(n_jobs=-1, backend="threading")(
+                            delayed(process_tile_sampling)(tile_target, sampling_rate)
+                            for tile_target in tiles_target
+                        )
+                    )
+                tiles_target_stacked = np.stack(Parallel(n_jobs=-1, backend="threading")(
+                    delayed(process_tile_reductions)(tile_target, num_hill_values, target_granularity)
+                    for tile_target in tiles_target
+                ))
                 print(tiles_target_stacked.shape)
                 Ydset = f[f'Y_0']
                 append_to_dataset(Ydset, tiles_target_stacked)
                 print(f"Appended to dataset Y.")
+
+# Wrapper for parallel call (defined for consistency, actually not needed)                
+def process_tile_sampling(tile_target, sampling_rate):
+    return create_partial_observation(tile_target, sampling_rate)
+
+# Wrapper for parallel call
+def process_tile_reductions(tile_target, num_hill_values, target_granularity):
+    return np.stack([
+        reduce_to_species_count(tile_target, target_granularity, i)
+        for i in range(num_hill_values)
+    ])
 
 def generate_training_data_hierarchical(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False):
     species_array, env_array = initialize_generation(num_species, key, path, load)
@@ -193,7 +214,7 @@ def compute_hill_diversity(reshaped_tile, alpha):
         relative_block_count = np.where(normalizer != 0, block_count / normalizer, 0)
 
     if np.all(relative_block_count == 0):
-        return np.zeros(relative_block_count.shape[0], dtype=float)
+        return np.zeros(relative_block_count.shape[:2], dtype=float) # this create a (tile_size x tile_size) array as the relative counts also has an per species entry
 
     # compute block sum here to ensure consistency D_0 == 0 --> D_i == 0
     compute_alpha = alpha if alpha != 1 else 0 
@@ -246,7 +267,9 @@ def print_dataset(env_covariates, species_counts):
     print(species_counts.isel(species=slice(0, 3), y=slice(0, 3), x=slice(0, 3)))
 
 if __name__ == "__main__":
-    generate_training_data_flat(load=True, sampling_rate=0.7)
-    X, Y_list = load_training_data(PATH_FINAL_DATA + 'training_data_flat_hill_64_sr1.0.h5')
+    sampling_rates = [0.3,0.5,0.7,0.9]
+    for sr in sampling_rates:
+        generate_training_data_flat(load=True, sampling_rate=sr)
+    X, Y_list = load_training_data(PATH_FINAL_DATA + 'training_data_flat_hill_x64_y32_sr0.3.h5')
     print(X.shape)
-    print(Y_list[0][0,:,0,0])
+    print(Y_list[0][567,:,0,0])
