@@ -3,6 +3,7 @@ import jax
 import jax.numpy as jnp
 import xarray as xr
 import h5py
+import numpy as np
 
 from synthetic_distribution_model.simulator import load_environmental_covariates, sample_individual_counts, compute_species_suitability
 
@@ -165,7 +166,7 @@ def process_single_tile(env_array, species_array, x, y, tile_size,sampling_rate,
     div_index_target_tile = jax.vmap(reduce_to_div_index, in_axes=(None, None, 0))(target_tile, split_side, hill_indices)
     return input_tile, div_index_target_tile
                  
-def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, tile_size=32, split_side=1, points_per_sr=50, max_points=1000, flush_limit=500, full_obs=False):
+def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, tile_size=32, split_side=1, points_per_sr=50, max_points=10000, flush_limit=500, full_obs=False):
     hill_indices=jnp.asarray([0,1,2])
     gen_key, iteration_key = jax.random.split(key, 2)
     species_array, env_array = initialize_generation(num_species, gen_key, path, load)
@@ -202,7 +203,6 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
         extra = jnp.full((*input_tiles.shape[:-1], 1), sr, dtype=float)
         input_tiles = jnp.concatenate([input_tiles, extra], axis=-1)
         div_index_target_tiles = div_index_target_tiles
-        print(input_tiles.shape, div_index_target_tiles.shape)
 
         generated_points += points_per_sr
         buffer_length += points_per_sr
@@ -211,9 +211,9 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
 
         print(generated_points)
         if buffer_length >= flush_limit:
-            flush_input_tiles = jax.device_get(jnp.concatenate(buffer_input_tiles, axis=0))
-            flush_target_tiles = jnp.concatenate(buffer_target_tiles, axis=0)
-            flush_target_tiles = jax.device_get(jnp.transpose(flush_target_tiles, (0, 2, 3, 1)))
+            flush_input_tiles = np.concatenate(buffer_input_tiles, axis=0)
+            flush_target_tiles = np.concatenate(buffer_target_tiles, axis=0)
+            flush_target_tiles = np.transpose(flush_target_tiles, (0, 2, 3, 1))
 
             write_pos = append_to_file(final_path, flush_input_tiles, flush_target_tiles, target_idx=0, write_pos=write_pos, flush_limit=flush_limit)
             buffer_input_tiles.clear()
@@ -223,4 +223,5 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
 
 if __name__ == "__main__":
     key = jax.random.PRNGKey(4321)
+    print(jax.devices())
     generate_training_data_rand(key=key, load=True)
