@@ -52,26 +52,25 @@ def initialize_generation(num_species=1000, key=None, path=PATH_ENV_COVARIATES, 
 
     return species_array, env_array
 
-def create_initial_dataset(path, tile_size, target_steps, max_points, flush_limit, num_hill_values=3, full_obs=False):
-    num_feats = 7 if full_obs else 8 # if sampling rate added as feat. or not
+def create_initial_dataset(path, tile_size, target_sizes, max_points, flush_limit, num_hill_values=3):
     with h5py.File(path, 'w') as f:
         f.create_dataset(
             "X",
-            shape=(max_points, tile_size, tile_size, num_feats), 
-            chunks=(flush_limit, tile_size, tile_size, num_feats),
+            shape=(max_points, tile_size, tile_size, 7), 
+            chunks=(flush_limit, tile_size, tile_size, 7),
             compression="gzip")
-        for idx, step in enumerate(target_steps):
-            f.create_dataset(
-                f"Y_{idx}",
-                shape=(max_points, tile_size // step, tile_size // step, num_hill_values),
-                chunks=(flush_limit, tile_size // step, tile_size // step, num_hill_values),
-                compression="gzip")
+        # hill values +1 as we store sampling rate for generation with target. 4th values per sample is sampling rate
+        f.create_dataset(
+            f"Y",
+            shape=(max_points, len(target_sizes), num_hill_values+1),
+            chunks=(flush_limit, len(target_sizes), num_hill_values+1),
+            compression="gzip")
             
-def append_to_file(path, input_tiles, target_tiles, target_idx, flush_limit, write_pos):
+def append_to_file(path, input_tiles, target_tiles, flush_limit, write_pos):
     with h5py.File(path, "a") as f:
         Xdset = f['X']
         append_to_dataset(Xdset, input_tiles, flush_limit, write_pos)
-        Ydset = f[f'Y_{target_idx}']
+        Ydset = f['Y']
         return append_to_dataset(Ydset, target_tiles, flush_limit, write_pos)
 
 def append_to_dataset(dataset, new_data, flush_limit, write_pos):
@@ -79,18 +78,13 @@ def append_to_dataset(dataset, new_data, flush_limit, write_pos):
     write_pos += flush_limit
     return write_pos
 
-def extract_tile(env_array, species_array, x, y, tile_size):
-    input_tile = jax.lax.dynamic_slice(
-        env_array,
+def extract_tile(input_array, x, y, tile_size):
+    tile = jax.lax.dynamic_slice(
+        input_array,
         start_indices=(x,y,0),
-        slice_sizes=(tile_size, tile_size, env_array.shape[2])
+        slice_sizes=(tile_size, tile_size, input_array.shape[2])
     )
-    target_tile = jax.lax.dynamic_slice(
-        species_array,
-        start_indices=(x,y,0),
-        slice_sizes=(tile_size, tile_size, species_array.shape[2])
-    )
-    return input_tile, target_tile
+    return tile
 
 def create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key):
     def full_tile(_):
@@ -121,21 +115,18 @@ def create_partial_observation(target_tile, sampling_rate, sampling_key):
 
     return jnp.where(totals > 0, samples, 0)
 
-def reduce_to_div_index(tile: jnp.array, split_side: int, hill_alpha=0):
-    x_len, y_len, _ = tile.shape
-    if x_len % split_side != 0 or y_len % split_side != 0:
-        raise ValueError("Tile side not divisible by split.")
+def reduce_to_div_index(tile: jnp.array, target_size: int, hill_alpha=0):
+    start = (tile.shape[0] - target_size) // 2
 
-    reshaped = tile.reshape(
-        x_len // split_side, split_side,
-        y_len // split_side, split_side,
-        tile.shape[-1]
+    tile = jax.lax.dynamic_slice(
+        tile,
+        start_indices=(start, start, 0),
+        slice_sizes=(target_size, target_size, tile.shape[2]),
     )
-
-    return compute_hill_diversity(reshaped, hill_alpha) 
+    return compute_hill_diversity(tile, hill_alpha) 
 
 def compute_hill_diversity(reshaped_tile, alpha):
-    block_count = jnp.sum(reshaped_tile, axis=(1,3))
+    block_count = jnp.sum(reshaped_tile, axis=(0,1))
     normalizer = jnp.sum(block_count, axis=-1, keepdims=True)
     relative_block_count = jnp.where(normalizer != 0, block_count / normalizer, 0)
 
@@ -160,19 +151,20 @@ def jnp_power_zero0(base, exp):
     exp = jnp.asarray(exp)
     return jnp.where((base == 0) & (exp == 0), 0, jnp.power(base, exp))
 
-def process_single_tile(env_array, species_array, x, y, tile_size,sampling_rate, sampling_key,split_side, hill_indices):
-    input_tile, target_tile = extract_tile(env_array, species_array, x, y, tile_size)
+def process_target_tile(species_array, x, y, tile_size,sampling_rate, sampling_key):
+    target_tile = extract_tile(species_array, x, y, tile_size)
     target_tile = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
-    div_index_target_tile = jax.vmap(reduce_to_div_index, in_axes=(None, None, 0))(target_tile, split_side, hill_indices)
-    return input_tile, div_index_target_tile
-                 
-def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, tile_size=32, split_side=1, points_per_sr=50, max_points=10000, flush_limit=500, full_obs=False):
+    return target_tile
+
+def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
     hill_indices=jnp.asarray([0,1,2])
+    
     gen_key, iteration_key = jax.random.split(key, 2)
     species_array, env_array = initialize_generation(num_species, gen_key, path, load)
 
-    final_path = PATH_FINAL_DATA + f'training_data_rand_hill_ts{tile_size}.h5'
-    create_initial_dataset(final_path, tile_size, [split_side], max_points, flush_limit, full_obs=full_obs)
+    final_path = PATH_FINAL_DATA + f'training_data_rand_flat_hill_ts{tile_size}'
+    final_path = final_path + '.h5' if not full_obs else final_path + '_full_obs.h5'
+    create_initial_dataset(final_path, tile_size, target_sizes, max_points, flush_limit)
     x_sample_max = species_array.shape[0] - tile_size
     y_sample_max = species_array.shape[1] - tile_size
 
@@ -180,14 +172,26 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
     buffer_target_tiles = []
 
     # jax optimized function call
-    batched_process = jax.vmap(
-        process_single_tile,
-        in_axes=(None, None, 0, 0, None, None, None, None, None)
+    batched_process_target = jax.vmap(
+        process_target_tile,
+        in_axes=(None, 0, 0, None, None, None)
     )
-    batched_process_jit = jax.jit(
-        batched_process,
-        static_argnames=("tile_size", "split_side")
+    batched_process_target_jit = jax.jit(
+        batched_process_target,
+        static_argnames=("tile_size")
     )
+
+    # jit for different sizes: compute div index
+    batch_div_index_jit = jax.jit(jax.vmap(
+        jax.vmap(reduce_to_div_index, in_axes=(None, None, 0)),
+        in_axes=(0, None, None)
+    ), static_argnames=("target_size"))
+
+    # jit call for input tile
+    batch_process_input_jit = jax.jit(jax.vmap(
+        extract_tile,
+        (None, 0, 0, None)
+    ), static_argnames=('tile_size'))
 
     generated_points = 0
     buffer_length = 0
@@ -199,10 +203,19 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
         x_sample = jax.random.randint(x_location_key, shape=(points_per_sr,), minval=0, maxval=x_sample_max)
         y_sample = jax.random.randint(y_location_key, shape=(points_per_sr,), minval=0, maxval=y_sample_max)
 
-        input_tiles, div_index_target_tiles = batched_process_jit(env_array, species_array, x_sample, y_sample, tile_size,sr, sampling_key, split_side, hill_indices)
-        extra = jnp.full((*input_tiles.shape[:-1], 1), sr, dtype=float)
-        input_tiles = jnp.concatenate([input_tiles, extra], axis=-1)
-        div_index_target_tiles = div_index_target_tiles
+        input_tiles = batch_process_input_jit(env_array, x_sample, y_sample, tile_size)
+        target_tiles = batched_process_target_jit(species_array, x_sample, y_sample, tile_size, sr, sampling_key)
+        target_tile_dimension = [
+            batch_div_index_jit(target_tiles, target_size, hill_indices)
+            for target_size in target_sizes
+        ]
+
+        # stack along different zoom, then transpose s.t. (batch, zoom, div_indices)
+        div_index_target_tiles = jnp.stack(target_tile_dimension).squeeze().transpose(1,0,2)
+
+        # add sampling rate to input
+        extra = jnp.full((*div_index_target_tiles.shape[:-1], 1), sr, dtype=float)
+        div_index_target_tiles = jnp.concatenate([div_index_target_tiles, extra], axis=-1)
 
         generated_points += points_per_sr
         buffer_length += points_per_sr
@@ -213,9 +226,8 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
         if buffer_length >= flush_limit:
             flush_input_tiles = np.concatenate(buffer_input_tiles, axis=0)
             flush_target_tiles = np.concatenate(buffer_target_tiles, axis=0)
-            flush_target_tiles = np.transpose(flush_target_tiles, (0, 2, 3, 1))
 
-            write_pos = append_to_file(final_path, flush_input_tiles, flush_target_tiles, target_idx=0, write_pos=write_pos, flush_limit=flush_limit)
+            write_pos = append_to_file(final_path, flush_input_tiles, flush_target_tiles, write_pos=write_pos, flush_limit=flush_limit)
             buffer_input_tiles.clear()
             buffer_target_tiles.clear()
             print(f'Appended chuck to dataset file. (Current size: {generated_points})')
@@ -223,5 +235,9 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
 
 if __name__ == "__main__":
     key = jax.random.PRNGKey(4321)
+    tile_size = 25
+    # For dynamic prediction areas
+    target_sizes = list(range(1,tile_size,2)) + [tile_size]
+
     print(jax.devices())
-    generate_training_data_rand(key=key, load=True)
+    generate_training_data_rand(key=key, load=True, tile_size=tile_size, target_sizes=target_sizes, full_obs=False)
