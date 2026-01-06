@@ -4,6 +4,8 @@ import jax.numpy as jnp
 import xarray as xr
 import h5py
 import numpy as np
+import itertools
+import matplotlib.pyplot as plt
 
 from synthetic_distribution_model.simulator import load_environmental_covariates, sample_individual_counts, compute_species_suitability
 
@@ -151,22 +153,27 @@ def jnp_power_zero0(base, exp):
     exp = jnp.asarray(exp)
     return jnp.where((base == 0) & (exp == 0), 0, jnp.power(base, exp))
 
+"""
+Block is [block_start,block_end), and the whole input is [0,max_val) along this axis.
+"""
+def sample_outblock_locations(key, shape, max_val, block_start, block_end, tile_size):
+    # Have indices here to make sure that there is no overlap with the block
+    forbidden_size = block_end - (block_start - tile_size) - 1
+    new_max = max_val - forbidden_size - tile_size + 1
+
+    r = jax.random.randint(key, shape=shape, minval=0, maxval=new_max)
+    return jnp.where(r > block_start - tile_size, r + forbidden_size, r)
+
+def sample_inblock_locations(key, shape, max_val, block_start, block_end, tile_size):
+    return jax.random.randint(key, shape=shape, minval=block_start, maxval=block_end-tile_size)
+
 def process_target_tile(species_array, x, y, tile_size,sampling_rate, sampling_key):
     target_tile = extract_tile(species_array, x, y, tile_size)
     target_tile = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
     return target_tile
 
-def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
+def generate_training_data_rand(iteration_key, species_array, env_array, final_path, sampling_function, block_x, block_y, x_sample_max, y_sample_max, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
     hill_indices=jnp.asarray([0,1,2])
-    
-    gen_key, iteration_key = jax.random.split(key, 2)
-    species_array, env_array = initialize_generation(num_species, gen_key, path, load)
-
-    final_path = PATH_FINAL_DATA + f'training_data_rand_flat_hill_ts{tile_size}'
-    final_path = final_path + '.h5' if not full_obs else final_path + '_full_obs.h5'
-    create_initial_dataset(final_path, tile_size, target_sizes, max_points, flush_limit)
-    x_sample_max = species_array.shape[0] - tile_size
-    y_sample_max = species_array.shape[1] - tile_size
 
     buffer_input_tiles = []
     buffer_target_tiles = []
@@ -200,8 +207,8 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
         sr_key, x_location_key, y_location_key, sampling_key, iteration_key = jax.random.split(iteration_key, 5)
         sr = jnp.array(1.0) if full_obs else jnp.round(jax.random.uniform(sr_key), 2) # round to 2 digits after decimal
 
-        x_sample = jax.random.randint(x_location_key, shape=(points_per_sr,), minval=0, maxval=x_sample_max)
-        y_sample = jax.random.randint(y_location_key, shape=(points_per_sr,), minval=0, maxval=y_sample_max)
+        x_sample = sampling_function(x_location_key, (points_per_sr,), x_sample_max, block_x[0], block_x[1], tile_size)
+        y_sample = sampling_function(y_location_key, (points_per_sr,), y_sample_max, block_y[0], block_y[1], tile_size)
 
         input_tiles = batch_process_input_jit(env_array, x_sample, y_sample, tile_size)
         target_tiles = batched_process_target_jit(species_array, x_sample, y_sample, tile_size, sr, sampling_key)
@@ -233,11 +240,74 @@ def generate_training_data_rand(num_species=1000, key=None, path=PATH_ENV_COVARI
             print(f'Appended chuck to dataset file. (Current size: {generated_points})')
             buffer_length = 0
 
+def generate_block_indices(n_splits, side_len):
+    interval = side_len / n_splits
+    inds = list(np.arange(0, side_len + interval, interval, dtype=int))
+    inds[-1] = side_len
+    ind_pairs = [(int(inds[i]), int(inds[i+1])) for i in range(len(inds)-1)]
+    return ind_pairs
+
+def generate_cross_val_blocks(n_rows, n_cols, x_len, y_len):
+    x_ind_pairs = generate_block_indices(n_cols, x_len)
+    y_ind_pairs = generate_block_indices(n_rows, y_len)
+    return list(itertools.product(x_ind_pairs, y_ind_pairs))
+
+
 if __name__ == "__main__":
     key = jax.random.PRNGKey(4321)
-    tile_size = 25
-    # For dynamic prediction areas
-    target_sizes = list(range(1,tile_size,2)) + [tile_size]
 
-    print(jax.devices())
-    generate_training_data_rand(key=key, load=True, tile_size=tile_size, target_sizes=target_sizes, full_obs=False)
+    #### INPUT PARAMETERS ####
+    tile_size = 25
+    target_sizes = list(range(1,tile_size,2)) + [tile_size]
+    num_species=1000
+    full_obs = True
+
+    path=PATH_ENV_COVARIATES
+    load = True
+    flush_limit = 1000
+    #### ---------------- ####
+
+    gen_key, iteration_key = jax.random.split(key, 2)
+    species_array, env_array = initialize_generation(num_species, gen_key, path, load)
+    x_sample_max = species_array.shape[0]
+    y_sample_max = species_array.shape[1]
+
+    cross_val = True
+    if cross_val:
+        n_rows = 2
+        n_cols = 3
+        n_folds = n_rows * n_cols
+        training_points = 30000
+        test_points = 5000
+        test_blocks = generate_cross_val_blocks(n_rows, n_cols, x_sample_max, y_sample_max)
+        for i, (block_x, block_y) in enumerate(test_blocks):
+            base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
+            # training
+            path = base_path + f'training_data_rand_flat_hill_ts{tile_size}'
+            path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+            create_initial_dataset(path, tile_size, target_sizes, training_points, flush_limit)
+            generate_training_data_rand(iteration_key,
+                                species_array, env_array,
+                                final_path=path, 
+                                sampling_function=sample_outblock_locations, block_x=block_x, block_y=block_y, x_sample_max=x_sample_max, y_sample_max=y_sample_max,
+                                tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs)
+            # testing
+            path = base_path + f'test_data_rand_flat_hill_ts{tile_size}'
+            path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+            create_initial_dataset(path, tile_size, target_sizes, test_points, flush_limit)
+            generate_training_data_rand(iteration_key,
+                                species_array, env_array,
+                                final_path=path, 
+                                sampling_function=sample_inblock_locations, block_x=block_x, block_y=block_y, x_sample_max=x_sample_max, y_sample_max=y_sample_max,
+                                tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
+    else:
+        max_points = 50000
+        final_path = PATH_FINAL_DATA + f'TEST_training_data_rand_flat_hill_ts{tile_size}'
+        final_path = final_path + '.h5' if not full_obs else final_path + '_full_obs.h5'
+        create_initial_dataset(final_path, tile_size, target_sizes, max_points, flush_limit)
+        generate_training_data_rand(iteration_key,
+                                    species_array, env_array,
+                                    final_path=final_path, 
+                                    sampling_function=sample_inblock_locations, block_x=(0,x_sample_max), block_y=(0,y_sample_max), x_sample_max=x_sample_max, y_sample_max=y_sample_max,
+                                    tile_size=tile_size, target_sizes=target_sizes, max_points=max_points, flush_limit=flush_limit, full_obs=full_obs)
+    
