@@ -4,20 +4,20 @@ import h5py
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-from scipy.stats import gaussian_kde
+from scipy.stats import gaussian_kde, spearmanr
+from matplotlib.patches import Patch
 
 from generate_richness_model_data_rand import generate_cross_val_blocks
 
 PATH_ENV_COVARIATES = "../data/CHELSA/CHELSA_EU.nc"
 PATH_FINAL_DATA = "../data/final_data/"
 
-def display_blocks(blocks):
+def display_blocks(blocks, block_idx):
     with xr.open_dataset("../data/intermediate_data/CHELSA_Switzerland.nc") as ds:
         env_covariates = ds.load()
 
     env_covariates = env_covariates.to_dataarray().transpose("x", "y", "variable").data
 
-    block_idx = 1
     subarray = env_covariates[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :]
     masked = np.ma.array(env_covariates, mask=False)
     masked[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :] = np.ma.masked
@@ -43,17 +43,16 @@ def kde_coverage_2d(x_train, y_train,x_test, y_test,density_quantile=0.01):
     return covered.mean() * 100 # avg. test area covered
 
 def create_cv_kde(base_path, hill_alpha, fold):
+    print(f"Fold {fold}:")
     with h5py.File(base_path + "training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
         X_train = f["X"][:]
         y_train = f["Y"][:][:,-1,hill_alpha]
     X_train_mean = np.mean(X_train, axis=(1,2))
-    print(X_train_mean.shape, y_train.shape)
 
     with h5py.File(base_path + "test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
         X_test = f["X"][:]
         y_test = f["Y"][:][:,-1,hill_alpha]
     X_test_mean = np.mean(X_test, axis=(1,2))
-    print(X_test_mean.shape, y_test.shape)
 
     n_features = X_train_mean.shape[-1]
     fig, axes = plt.subplots(1, n_features, figsize=(4*n_features, 4), sharex=True)
@@ -68,7 +67,6 @@ def create_cv_kde(base_path, hill_alpha, fold):
             color="tab:blue",
             linewidths=1.5,
             ax=ax,
-            label="Train"
         )
 
         sns.kdeplot(
@@ -78,13 +76,12 @@ def create_cv_kde(base_path, hill_alpha, fold):
             color="tab:orange",
             linewidths=1.5,
             ax=ax,
-            label="Test"
         )
 
         coverage = kde_coverage_2d(X_train_mean[:, i], y_train, X_test_mean[:, i], y_test)
         ax.text(
             0.02, 0.98,
-            f"Coverage: {coverage:.1f}%",
+            f"Test Coverage: {coverage:.1f}%",
             transform=ax.transAxes,
             ha="left",
             va="top",
@@ -96,18 +93,75 @@ def create_cv_kde(base_path, hill_alpha, fold):
         ax.set_xlabel("Label")
         if i == 0:
             ax.set_ylabel("Feature value")
+            legend_handles = [
+                Patch(facecolor="tab:blue", alpha=0.4, label="Train"),
+                Patch(facecolor="tab:orange", alpha=0.4, label="Test")
+            ]
+            ax.legend(handles=legend_handles)
         print(f'Added feature {i}.')
 
     plt.tight_layout()
     plt.savefig(f'../../dataset_stats/feature_kde_fold{fold}_hill{hill_alpha}.png', dpi=300, bbox_inches="tight")
-    plt.show()
+    # plt.show()
 
+def compute_coupling_strength(base_path, hill_alpha):
+    with h5py.File(base_path + "training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+        X_train = f["X"][:]
+        y_train = f["Y"][:][:,-1,hill_alpha]
+    X_train_mean = np.mean(X_train, axis=(1,2))
+
+    with h5py.File(base_path + "test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+        X_test = f["X"][:]
+        y_test = f["Y"][:][:,-1,hill_alpha]
+    X_test_mean = np.mean(X_test, axis=(1,2))
+
+    n_features = X_train_mean.shape[1]
+
+    rho_train = np.zeros(n_features)
+    rho_test = np.zeros(n_features)
+
+    for i in range(n_features):
+        rho_train[i], _ = spearmanr(X_train_mean[:, i], y_train)
+        rho_test[i], _  = spearmanr(X_test_mean[:, i], y_test)
+
+    features = np.arange(n_features)
+    bar_width = 0.35
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+
+    ax.bar(
+        features - bar_width / 2,
+        rho_train,
+        width=bar_width,
+        label="Train",
+        alpha=0.8
+    )
+
+    ax.bar(
+        features + bar_width / 2,
+        rho_test,
+        width=bar_width,
+        label="Test",
+        alpha=0.8
+    )
+
+    ax.set_xticks(features)
+    ax.set_xticklabels([f"Feature {i+1}" for i in features])
+    ax.set_ylabel("Spearman correlation (ρ)")
+    ax.set_title("Feature–label coupling")
+
+    ax.axhline(0, color="black", linewidth=0.8)
+    ax.legend()
+
+    plt.tight_layout()
+    plt.show()
 
 if __name__ == "__main__":
     blocks = generate_cross_val_blocks(2, 3, 576, 300)
-    # display_blocks(blocks)
+    # display_blocks(blocks, block_idx=2)
     folds = 6
-    hill_alpha = 0
+    hill_alpha = 1
     for i in range(folds):
         base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
-        create_cv_kde(base_path, hill_alpha, i)
+        # create_cv_kde(base_path, hill_alpha, i)
+    compute_coupling_strength(PATH_FINAL_DATA + f'/cross_val/fold_0/', 1)
