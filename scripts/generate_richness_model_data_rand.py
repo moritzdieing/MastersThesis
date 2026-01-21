@@ -80,10 +80,10 @@ def append_to_dataset(dataset, new_data, flush_limit, write_pos):
     write_pos += flush_limit
     return write_pos
 
-def extract_tile(input_array, x, y, tile_size):
+def extract_tile(input_array, point, tile_size):
     tile = jax.lax.dynamic_slice(
         input_array,
-        start_indices=(x,y,0),
+        start_indices=(point[0],point[1],0),
         slice_sizes=(tile_size, tile_size, input_array.shape[2])
     )
     return tile
@@ -167,12 +167,12 @@ def sample_outblock_locations(key, shape, max_val, block_start, block_end, tile_
 def sample_inblock_locations(key, shape, max_val, block_start, block_end, tile_size):
     return jax.random.randint(key, shape=shape, minval=block_start, maxval=block_end-tile_size)
 
-def process_target_tile(species_array, x, y, tile_size,sampling_rate, sampling_key):
-    target_tile = extract_tile(species_array, x, y, tile_size)
+def process_target_tile(species_array, point, tile_size,sampling_rate, sampling_key):
+    target_tile = extract_tile(species_array, point, tile_size)
     target_tile = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
     return target_tile
 
-def generate_training_data_rand(iteration_key, species_array, env_array, final_path, sampling_function, block_x, block_y, x_sample_max, y_sample_max, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
+def generate_training_data_rand(iteration_key, species_array, env_array, final_path, location_indices, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
     hill_indices=jnp.asarray([0,1,2])
 
     buffer_input_tiles = []
@@ -181,7 +181,7 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
     # jax optimized function call
     batched_process_target = jax.vmap(
         process_target_tile,
-        in_axes=(None, 0, 0, None, None, None)
+        in_axes=(None, 0, None, None, None)
     )
     batched_process_target_jit = jax.jit(
         batched_process_target,
@@ -197,21 +197,19 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
     # jit call for input tile
     batch_process_input_jit = jax.jit(jax.vmap(
         extract_tile,
-        (None, 0, 0, None)
+        (None, 0, None)
     ), static_argnames=('tile_size'))
 
     generated_points = 0
     buffer_length = 0
     write_pos = 0
     while generated_points < max_points:
-        sr_key, x_location_key, y_location_key, sampling_key, iteration_key = jax.random.split(iteration_key, 5)
+        sr_key, location_key, sampling_key, iteration_key = jax.random.split(iteration_key, 4)
         sr = jnp.array(1.0) if full_obs else jnp.round(jax.random.uniform(sr_key), 2) # round to 2 digits after decimal
+        points = location_indices[jax.random.randint(location_key, (points_per_sr,), 0, len(location_indices))]
 
-        x_sample = sampling_function(x_location_key, (points_per_sr,), x_sample_max, block_x[0], block_x[1], tile_size)
-        y_sample = sampling_function(y_location_key, (points_per_sr,), y_sample_max, block_y[0], block_y[1], tile_size)
-
-        input_tiles = batch_process_input_jit(env_array, x_sample, y_sample, tile_size)
-        target_tiles = batched_process_target_jit(species_array, x_sample, y_sample, tile_size, sr, sampling_key)
+        input_tiles = batch_process_input_jit(env_array, points, tile_size)
+        target_tiles = batched_process_target_jit(species_array, points, tile_size, sr, sampling_key)
         target_tile_dimension = [
             batch_div_index_jit(target_tiles, target_size, hill_indices)
             for target_size in target_sizes
@@ -240,18 +238,34 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
             print(f'Appended chuck to dataset file. (Current size: {generated_points})')
             buffer_length = 0
 
-def generate_block_indices(n_splits, side_len):
-    interval = side_len / n_splits
-    inds = list(np.arange(0, side_len + interval, interval, dtype=int))
-    inds[-1] = side_len
-    ind_pairs = [(int(inds[i]), int(inds[i+1])) for i in range(len(inds)-1)]
-    return ind_pairs
+def assign_checkerboard_folds_array(shape, folds=5, block_size=(3, 3)):
+    n_rows, n_cols = shape
+    bh, bw = block_size
 
-def generate_cross_val_blocks(n_rows, n_cols, x_len, y_len):
-    x_ind_pairs = generate_block_indices(n_cols, x_len)
-    y_ind_pairs = generate_block_indices(n_rows, y_len)
-    return list(itertools.product(x_ind_pairs, y_ind_pairs))
+    rows, cols = np.meshgrid(np.arange(n_rows),np.arange(n_cols),indexing="ij")
 
+    grid_y = rows // bh
+    grid_x = cols // bw
+
+    fold_map = (grid_x + grid_y) % folds
+    return fold_map
+
+def compute_mask(test_mask, window_size):
+    forbidden_test = np.zeros_like(test_mask, dtype=bool)
+    w = window_size - 1
+
+    test_indices = np.column_stack(np.where(test_mask))
+    for r, c in test_indices:
+        r0 = max(0, r-w)
+        c0 = max(0, c-w)
+        forbidden_test[r0:r+1, c0:c+1] = True
+
+    x, y = test_mask.shape
+    forbidden_edge = np.ones_like(test_mask, dtype=bool)
+    forbidden_edge[x-w:, :] = False
+    forbidden_edge[:, y-w:] = False
+
+    return np.where(forbidden_edge, ~forbidden_test, forbidden_edge)
 
 if __name__ == "__main__":
     key = jax.random.PRNGKey(4321)
@@ -260,11 +274,11 @@ if __name__ == "__main__":
     tile_size = 25
     target_sizes = list(range(1,tile_size,2)) + [tile_size]
     num_species=1000
-    full_obs = True
+    full_obs = False
 
     path=PATH_ENV_COVARIATES
     load = True
-    flush_limit = 1000
+    flush_limit = 5000
     #### ---------------- ####
 
     gen_key, iteration_key = jax.random.split(key, 2)
@@ -274,31 +288,34 @@ if __name__ == "__main__":
 
     cross_val = True
     if cross_val:
-        n_rows = 2
-        n_cols = 3
-        n_folds = n_rows * n_cols
+        n_folds = 6
+        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4))
         training_points = 30000
         test_points = 5000
-        test_blocks = generate_cross_val_blocks(n_rows, n_cols, x_sample_max, y_sample_max)
-        for i, (block_x, block_y) in enumerate(test_blocks):
+        for i in range(n_folds):
             base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
+            masked_checker = checkerboard == i
             # training
-            path = base_path + f'training_data_rand_flat_hill_ts{tile_size}'
+            path = base_path + f'checker_training_data_rand_flat_hill_ts{tile_size}'
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+            train_mask = compute_mask(masked_checker, window_size=tile_size)
+            train_indices = np.column_stack(np.where(train_mask))
             create_initial_dataset(path, tile_size, target_sizes, training_points, flush_limit)
             generate_training_data_rand(iteration_key,
                                 species_array, env_array,
                                 final_path=path, 
-                                sampling_function=sample_outblock_locations, block_x=block_x, block_y=block_y, x_sample_max=x_sample_max, y_sample_max=y_sample_max,
+                                location_indices=train_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs)
             # testing
-            path = base_path + f'test_data_rand_flat_hill_ts{tile_size}'
+            path = base_path + f'checker_test_data_rand_flat_hill_ts{tile_size}'
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+            test_mask = compute_mask(~masked_checker, window_size=tile_size)
+            test_indices = np.column_stack(np.where(test_mask))
             create_initial_dataset(path, tile_size, target_sizes, test_points, flush_limit)
             generate_training_data_rand(iteration_key,
                                 species_array, env_array,
                                 final_path=path, 
-                                sampling_function=sample_inblock_locations, block_x=block_x, block_y=block_y, x_sample_max=x_sample_max, y_sample_max=y_sample_max,
+                                location_indices=test_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
     else:
         max_points = 50000
@@ -310,4 +327,3 @@ if __name__ == "__main__":
                                     final_path=final_path, 
                                     sampling_function=sample_inblock_locations, block_x=(0,x_sample_max), block_y=(0,y_sample_max), x_sample_max=x_sample_max, y_sample_max=y_sample_max,
                                     tile_size=tile_size, target_sizes=target_sizes, max_points=max_points, flush_limit=flush_limit, full_obs=full_obs)
-    

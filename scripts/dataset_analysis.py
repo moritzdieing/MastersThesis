@@ -7,23 +7,29 @@ import seaborn as sns
 from scipy.stats import gaussian_kde, spearmanr
 from matplotlib.patches import Patch
 
-from generate_richness_model_data_rand import generate_cross_val_blocks
+from generate_richness_model_data_rand import assign_checkerboard_folds_array
 
 PATH_ENV_COVARIATES = "../data/CHELSA/CHELSA_EU.nc"
 PATH_FINAL_DATA = "../data/final_data/"
 
-def display_blocks(blocks, block_idx):
+def display_blocks(checkerboard, block_idx):
     with xr.open_dataset("../data/intermediate_data/CHELSA_Switzerland.nc") as ds:
         env_covariates = ds.load()
 
     env_covariates = env_covariates.to_dataarray().transpose("x", "y", "variable").data
 
-    subarray = env_covariates[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :]
-    masked = np.ma.array(env_covariates, mask=False)
-    masked[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :] = np.ma.masked
+    # subarray = env_covariates[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :]
+    # masked = np.ma.array(env_covariates, mask=False)
+    # masked[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :] = np.ma.masked
+    test_mask = checkerboard == block_idx
+    train_mask = ~test_mask 
 
     print(env_covariates.shape)
-    plt.imshow(subarray[:,:,2].T, origin='upper', aspect='auto')
+    masked = test_mask[...,None] * env_covariates
+    print(test_mask.shape)
+    print(masked.shape)
+
+    plt.imshow(masked[:,:,2].T, origin='upper', aspect='auto')
     plt.xlabel("X axis")
     plt.ylabel("Y axis")
     plt.colorbar(label="Value")
@@ -105,12 +111,12 @@ def create_cv_kde(base_path, hill_alpha, fold):
     # plt.show()
 
 def compute_coupling_strength(base_path, hill_alpha):
-    with h5py.File(base_path + "training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
         X_train = f["X"][:]
         y_train = f["Y"][:][:,-1,hill_alpha]
     X_train_mean = np.mean(X_train, axis=(1,2))
 
-    with h5py.File(base_path + "test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
         X_test = f["X"][:]
         y_test = f["Y"][:][:,-1,hill_alpha]
     X_test_mean = np.mean(X_test, axis=(1,2))
@@ -156,12 +162,33 @@ def compute_coupling_strength(base_path, hill_alpha):
     plt.tight_layout()
     plt.show()
 
+def print_filtered_stats(base_path, sr_threshold):
+    with h5py.File(base_path + "training_data_rand_flat_hill_ts25.h5", "r") as f:
+        y_train = f["Y"][:][:,-1,:]
+
+    with h5py.File(base_path + "test_data_rand_flat_hill_ts25.h5", "r") as f:
+        y_test = f["Y"][:][:,-1,:]
+
+    ind_train = y_train[:,3] < sr_threshold
+    print(np.unique(ind_train, return_counts=True))
+    y_train_ts = y_train[ind_train]
+    print(y_train_ts.shape)
+
+    ind_test = y_test[:,3] < sr_threshold
+    print(np.unique(ind_test, return_counts=True))
+    y_test_ts = y_test[ind_test]
+    print(y_test_ts.shape)
+
+
 if __name__ == "__main__":
-    blocks = generate_cross_val_blocks(2, 3, 576, 300)
-    # display_blocks(blocks, block_idx=2)
+    checkerboard = assign_checkerboard_folds_array((576, 300), 6, block_size=(576 / 6, 300 / 4))
+    fold = 3
+    # display_blocks(checkerboard, block_idx=fold)
     folds = 6
     hill_alpha = 1
     for i in range(folds):
         base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
+        # print_filtered_stats(base_path, 0.49)
+
         # create_cv_kde(base_path, hill_alpha, i)
-    compute_coupling_strength(PATH_FINAL_DATA + f'/cross_val/fold_0/', 1)
+    compute_coupling_strength(PATH_FINAL_DATA + f'/cross_val/fold_{fold}/', 1)
