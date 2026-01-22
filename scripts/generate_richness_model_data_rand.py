@@ -278,7 +278,7 @@ if __name__ == "__main__":
 
     path=PATH_ENV_COVARIATES
     load = True
-    flush_limit = 5000
+    flush_limit = 2500
     #### ---------------- ####
 
     gen_key, iteration_key = jax.random.split(key, 2)
