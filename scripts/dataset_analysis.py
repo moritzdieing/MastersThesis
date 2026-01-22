@@ -7,7 +7,7 @@ import seaborn as sns
 from scipy.stats import gaussian_kde, spearmanr
 from matplotlib.patches import Patch
 
-from scripts.generate_richness_model_data import assign_checkerboard_folds_array
+from generate_richness_model_data import assign_checkerboard_folds_array
 
 PATH_ENV_COVARIATES = "../data/CHELSA/CHELSA_EU.nc"
 PATH_FINAL_DATA = "../data/final_data/"
@@ -50,12 +50,12 @@ def kde_coverage_2d(x_train, y_train,x_test, y_test,density_quantile=0.01):
 
 def create_cv_kde(base_path, hill_alpha, fold):
     print(f"Fold {fold}:")
-    with h5py.File(base_path + "checker_training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_training_data_rand_flat_hill_ts25.h5", "r") as f:
         X_train = f["X"][:]
         y_train = f["Y"][:][:,-1,hill_alpha]
     X_train_mean = np.mean(X_train, axis=(1,2))
 
-    with h5py.File(base_path + "checker_test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_test_data_rand_flat_hill_ts25.h5", "r") as f:
         X_test = f["X"][:]
         y_test = f["Y"][:][:,-1,hill_alpha]
     X_test_mean = np.mean(X_test, axis=(1,2))
@@ -111,12 +111,12 @@ def create_cv_kde(base_path, hill_alpha, fold):
     # plt.show()
 
 def compute_coupling_strength(base_path, hill_alpha):
-    with h5py.File(base_path + "checker_training_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_training_data_rand_flat_hill_ts25.h5", "r") as f:
         X_train = f["X"][:]
         y_train = f["Y"][:][:,-1,hill_alpha]
     X_train_mean = np.mean(X_train, axis=(1,2))
 
-    with h5py.File(base_path + "checker_test_data_rand_flat_hill_ts25_full_obs.h5", "r") as f:
+    with h5py.File(base_path + "checker_test_data_rand_flat_hill_ts25.h5", "r") as f:
         X_test = f["X"][:]
         y_test = f["Y"][:][:,-1,hill_alpha]
     X_test_mean = np.mean(X_test, axis=(1,2))
@@ -190,5 +190,5 @@ if __name__ == "__main__":
         base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
         # print_filtered_stats(base_path, 0.49)
 
-        create_cv_kde(base_path, hill_alpha, i)
-    # compute_coupling_strength(PATH_FINAL_DATA + f'/cross_val/fold_{fold}/', 1)
+        # create_cv_kde(base_path, hill_alpha, i)
+    compute_coupling_strength(PATH_FINAL_DATA + f'/cross_val/fold_{fold}/', 1)
