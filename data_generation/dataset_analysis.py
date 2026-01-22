@@ -7,7 +7,7 @@ import seaborn as sns
 from scipy.stats import gaussian_kde, spearmanr
 from matplotlib.patches import Patch
 
-from scripts.generate_richness_model_data import assign_checkerboard_folds_array
+from generate_richness_model_data import assign_checkerboard_folds_array
 
 PATH_ENV_COVARIATES = "../data/CHELSA/CHELSA_EU.nc"
 PATH_FINAL_DATA = "../data/final_data/"
