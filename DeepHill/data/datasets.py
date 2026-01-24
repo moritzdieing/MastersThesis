@@ -14,14 +14,18 @@ class HillDataset(Dataset):
     return len(self.data)
 
   def __getitem__(self, idx: int):
-    s = self.selectors[idx]
+    s = int(self.selectors[idx])
 
-    sample = self.data[idx]
+    sample = torch.from_numpy(self.data[idx])          # float32
     label = self.labels[idx, s, :-1]
     sampling_rate = self.labels[idx, s, -1]
 
     if self.hill_alpha is not None:
-      label = np.expand_dims(label[self.hill_alpha], axis=0)
-    res = (s * 2 + 1) / 25
+      label = label[self.hill_alpha : self.hill_alpha + 1]
+
+    label = torch.from_numpy(label)                     # float32
+    sampling_rate = torch.tensor(sampling_rate, dtype=torch.float32)
+
+    res = torch.tensor((s * 2 + 1) / 25, dtype=torch.float32)
 
     return sample, sampling_rate, res, label

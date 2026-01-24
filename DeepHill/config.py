@@ -22,3 +22,4 @@ class TrainingConfig:
     weight_decay: float = 1e-4
     patience: int = 5
     epochs: int = 75
+    seed: int = 42

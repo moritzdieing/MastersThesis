@@ -53,8 +53,8 @@ def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, 
     
     path_suffix = '_full_obs.h5' if full_observations else '.h5'
     for fold in range(folds):
-        train_path = f'/data/final_data/cross_val/fold_{fold}/checker_training_data_rand_flat_hill_ts25' + path_suffix
-        test_path = f'/data/final_data/cross_val/fold_{fold}/checker_test_data_rand_flat_hill_ts25' + path_suffix   
+        train_path = f'./data/final_data/cross_val/fold_{fold}/checker_training_data_rand_flat_hill_ts25' + path_suffix
+        test_path = f'./data/final_data/cross_val/fold_{fold}/checker_test_data_rand_flat_hill_ts25' + path_suffix   
         
         train_ds, val_ds, test_ds, test_stat = create_datasets(
             train_path,

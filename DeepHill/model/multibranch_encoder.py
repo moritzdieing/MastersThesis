@@ -7,17 +7,17 @@ from .scale_encoding import ScaleEncoding
 
 class BranchWeightComputer(nn.Module):
 
-    def __init__(self, embed_dim, num_branches):
-      super().__init__()
-      self.mlp = nn.Sequential(
-          nn.Linear(embed_dim, embed_dim // 4),
-          nn.GELU(),
-          nn.Linear(embed_dim // 4, num_branches),
-      )
-      self.temperature = nn.Parameter(torch.tensor(0.7))
+  def __init__(self, embed_dim, num_branches):
+    super().__init__()
+    self.mlp = nn.Sequential(
+      nn.Linear(embed_dim, embed_dim // 4),
+      nn.GELU(),
+      nn.Linear(embed_dim // 4, num_branches),
+    )
+    self.temperature = nn.Parameter(torch.tensor(0.7))
 
-    def forward(self, x):
-      return (self.mlp(x) / self.temperature.clamp(min=1e-3)).softmax(dim=-1).unsqueeze(-1)
+  def forward(self, x):
+    return (self.mlp(x) / self.temperature.clamp(min=1e-3)).softmax(dim=-1).unsqueeze(-1)
 
 class EncoderBlock(nn.Module):
   def __init__(self, in_ch, out_ch):

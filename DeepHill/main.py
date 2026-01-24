@@ -3,6 +3,7 @@ from config import DataConfig, ModelConfig, TrainingConfig
 from data.preprocessing import create_crossval_loaders
 from model.deephill_model import DeepHillModel
 from training.training import run_training
+from training.lightning_module import DeepHillLightningModule
 
 def main():
     # Currently set this here, maybe change later    
@@ -27,7 +28,15 @@ def main():
     )
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
-    run_training(model, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, 0)
+    best_model_path = run_training(model, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, 0)
+    lit_model = DeepHillLightningModule.load_from_checkpoint(
+        checkpoint_path="path/to/best.ckpt",
+        model=base_model,          # your nn.Module
+        criterion=criterion,
+    )
+    lit_model.eval()
+    lit_model.freeze()
+
     
     
     
