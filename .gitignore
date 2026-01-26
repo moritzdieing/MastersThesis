@@ -3,6 +3,8 @@ data/*
 uv.lock
 *.npy
 *.h5
+lightning_logs/
+*.png
 
 # Python-generated files
 __pycache__/

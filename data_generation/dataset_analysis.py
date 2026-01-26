@@ -17,10 +17,6 @@ def display_blocks(checkerboard, block_idx):
         env_covariates = ds.load()
 
     env_covariates = env_covariates.to_dataarray().transpose("x", "y", "variable").data
-
-    # subarray = env_covariates[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :]
-    # masked = np.ma.array(env_covariates, mask=False)
-    # masked[blocks[block_idx][0][0]:blocks[block_idx][0][1], blocks[block_idx][1][0]:blocks[block_idx][1][1], :] = np.ma.masked
     test_mask = checkerboard == block_idx
     train_mask = ~test_mask 
 

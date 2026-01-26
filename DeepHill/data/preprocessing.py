@@ -3,7 +3,7 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from torch.utils.data import DataLoader
 
-from .datasets import HillDataset
+from DeepHill.data.datasets import HillDataset
 
 def transform_labels(labels: np.ndarray):
     """

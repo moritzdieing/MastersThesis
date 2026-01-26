@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .scale_encoding import ScaleEncoding
+from DeepHill.model.scale_encoding import ScaleEncoding
 
 class BranchWeightComputer(nn.Module):
 

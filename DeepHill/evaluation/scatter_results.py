@@ -1,57 +1,43 @@
-# TODO: go on from here!
 
-def visualize_correlation(
-    lit_model,
-    test_loader,
-    test_stats,
-    pred_store_path,
-    hill_alpha,
-    extrapolate_only=False,
-):
-    lit_model.eval()
+import matplotlib.pyplot as plt
+import numpy as np
 
-    allp_flat, allt_flat = [], []
-
-    with torch.no_grad():
-        for x, sr, res, y in tqdm(test_loader, leave=False):
-            preds = lit_model(x, sr, res)
-
-            preds = preds[:, hill_alpha].cpu().numpy()
-            targets = y[:, hill_alpha].cpu().numpy()
-            res = res.cpu().numpy()
-
-            if extrapolate_only:
-                sr = sr.cpu().numpy()
-                ind = sr > sr_threshold
-                preds, targets, res = preds[ind], targets[ind], res[ind]
-
-            res_ind = ((res * 25 - 1) / 2).astype(int)
-
-            preds = np.exp(preds * test_std[res_ind, hill_alpha] +
-                           test_mean[res_ind, hill_alpha]) - 1
-            targets = np.exp(targets * test_std[res_ind, hill_alpha] +
-                             test_mean[res_ind, hill_alpha]) - 1
-
-            allp_flat.extend(preds.flatten())
-            allt_flat.extend(targets.flatten())
-
-    np.save(pred_store_path, np.array(allp_flat))
-
-    corr = np.corrcoef(allp_flat, allt_flat)[0, 1]
-    slope, intercept = np.polyfit(allp_flat, allt_flat, 1)
-
-    print("Slope:", slope, "Intercept:", intercept)
-    print("MSE:", mean_squared_error(allp_flat, allt_flat))
-
-    plt.figure(figsize=(6, 6))
-    plt.scatter(allp_flat, allt_flat, s=5, alpha=0.5)
-    plt.plot(
-        [min(allp_flat), max(allp_flat)],
-        [min(allp_flat), max(allp_flat)],
-        "k--",
-    )
-    plt.xlabel("Predicted species richness")
-    plt.ylabel("Observed species richness")
-    plt.title(f"Pearson Corr: {corr:.4f} (hill idx {hill_alpha})")
-    plt.tight_layout()
-    plt.show()
+class ScatterPlotter():
+    
+    def __init__(self, all_predictions, all_targets, model_folder, folds, hill_idx=0):
+        self.all_predictions = all_predictions
+        self.all_targets = all_targets
+        self.model_folder = model_folder
+        self.folds = folds
+        self.hill_idx = hill_idx
+        
+    @staticmethod
+    def create_store_plot(predictions, targets, path, hill_idx):
+        corr = np.corrcoef(predictions, targets)[0, 1]
+        plt.figure(figsize=(6, 6))
+        plt.scatter(predictions, targets, s=5, alpha=0.5)
+        plt.plot(
+            [min(predictions), max(predictions)],
+            [min(predictions), max(predictions)],
+            "k--",
+        )
+        plt.xlabel("Predicted species richness")
+        plt.ylabel("Observed species richness")
+        plt.title(f"Pearson Corr: {corr:.4f} (hill idx {hill_idx})")
+        plt.tight_layout()
+        plt.savefig(path, dpi=300, bbox_inches="tight")
+        
+    def store_per_fold_scatter(self, fold):
+        path = f'results/plots/scatter_plots/{self.model_folder}/per_fold{fold}_scatter.png'
+        self.create_store_plot(self.all_predictions[fold], self.all_targets[fold], path, self.hill_idx)
+        
+    def store_complete_scatter(self, per_fold_samples=1000):
+        path = f'results/plots/scatter_plots/{self.model_folder}/complete_scatter.png'
+        
+        predictions = []
+        targets = []
+        for fold in range(self.folds):
+            inds = np.random.choice(self.all_predictions[fold].shape[0], size=1000, replace=False)
+            predictions.extend(self.all_predictions[fold][inds])
+            targets.extend(self.all_targets[fold][inds])
+        self.create_store_plot(predictions, targets, path, self.hill_idx)

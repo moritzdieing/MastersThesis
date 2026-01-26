@@ -3,11 +3,11 @@ import torch
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 
-from .lightning_module import DeepHillLightningModule
-from data.lightning_datamodule import CrossValDataModule
+from DeepHill.training.lightning_module import DeepHillLightningModule
+from DeepHill.data.lightning_datamodule import CrossValDataModule
 
     
-def run_training(model, train_loaders, val_loaders, test_loaders, train_config, data_config, fold):
+def run_training(model, device, train_loaders, val_loaders, test_loaders, train_config, data_config, fold):
     
     pl.seed_everything(train_config.seed, workers=True)
     lit_model = DeepHillLightningModule(model=model, lr=train_config.lr, weight_decay=train_config.weight_decay)
@@ -20,7 +20,7 @@ def run_training(model, train_loaders, val_loaders, test_loaders, train_config, 
     )
     trainer = pl.Trainer(
         max_epochs=train_config.epochs,
-        accelerator="gpu" if torch.cuda.is_available() else "cpu",
+        accelerator=device,
         devices=1,
         callbacks=[model_checkpoint, early_stopping],
     )
@@ -35,13 +35,13 @@ def define_callbacks(train_confing, data_config, fold):
     res_str = 'var' if data_config.vary_resolution else 'fix'
     obs_str = 'full' if data_config.full_observations else 'partial'
     
-    filename = f'DeepHill_best_state_dict_model_{obs_str}_obs_{res_str}_res'
+    model_folder = f'model_{obs_str}_obs_{res_str}_res'
     model_checkpoint = ModelCheckpoint(
         monitor='val_loss',
         mode='min',
         save_top_k=1,
-        dirpath=f'results/model_checkpoints/fold_{fold}',
-        filename=filename
+        dirpath=f'results/models/{model_folder}/fold_{fold}',
+        filename='deep-hill-best-model'
     )
     
     early_stopping = EarlyStopping(monitor='val_loss', patience=train_confing.patience, mode='min')

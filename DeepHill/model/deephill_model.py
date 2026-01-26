@@ -1,8 +1,8 @@
 import torch
 import torch.nn as nn
 
-from .hill_decoder import HillDecoder
-from .multibranch_encoder import MultipleBranchEncoder
+from DeepHill.model.hill_decoder import HillDecoder
+from DeepHill.model.multibranch_encoder import MultipleBranchEncoder
 
 class CalibratedHead(nn.Module):
     def __init__(self, hidden_dim, n_labels):
