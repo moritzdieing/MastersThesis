@@ -23,6 +23,7 @@ def run_training(model, device, train_loaders, val_loaders, test_loaders, train_
         accelerator=device,
         devices=1,
         callbacks=[model_checkpoint, early_stopping],
+        enable_progress_bar=False,
     )
 
     trainer.fit(lit_model, datamodule=datamodule)    

@@ -1,12 +1,14 @@
 data/*
 !data/CHELSA/readme.md
-!uv.lock
+uv.lock
 *.npy
 *.h5
 lightning_logs/
 *.png
 *.json
 *.ckpt
+*.sh
+stdout/
 
 # Python-generated files
 __pycache__/
