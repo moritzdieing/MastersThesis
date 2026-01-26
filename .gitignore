@@ -5,6 +5,7 @@ uv.lock
 *.h5
 lightning_logs/
 *.png
+*.json
 
 # Python-generated files
 __pycache__/

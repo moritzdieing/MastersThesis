@@ -28,11 +28,11 @@ class ScatterPlotter():
         plt.savefig(path, dpi=300, bbox_inches="tight")
         
     def store_per_fold_scatter(self, fold):
-        path = f'results/plots/scatter_plots/{self.model_folder}/per_fold{fold}_scatter.png'
+        path = f'results/plots/scatter_plots/{self.model_folder}/hill_idx{self.hill_idx}/per_fold{fold}_scatter.png'
         self.create_store_plot(self.all_predictions[fold], self.all_targets[fold], path, self.hill_idx)
         
     def store_complete_scatter(self, per_fold_samples=1000):
-        path = f'results/plots/scatter_plots/{self.model_folder}/complete_scatter.png'
+        path = f'results/plots/scatter_plots/{self.model_folder}/hill_idx{self.hill_idx}/complete_scatter.png'
         
         predictions = []
         targets = []
