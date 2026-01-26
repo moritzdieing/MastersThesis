@@ -6,6 +6,7 @@ uv.lock
 lightning_logs/
 *.png
 *.json
+*.ckpt
 
 # Python-generated files
 __pycache__/

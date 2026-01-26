@@ -4,11 +4,12 @@ import torch
 from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
 from DeepHill.data.preprocessing import create_crossval_loaders
 from DeepHill.model.deephill_model import DeepHillModel
+from DeepHill.model.benchmark_model import BenchmarkMLP
 from DeepHill.training.training import run_training
 from DeepHill.training.lightning_module import DeepHillLightningModule
 
 if __name__ == "__main__":
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     print(device)
     
     data_cfg = DataConfig()
@@ -24,14 +25,23 @@ if __name__ == "__main__":
         data_cfg.full_observations
     )
     
-    model = DeepHillModel(
-        in_channels=model_cfg.in_channels,
-        full_obs=data_cfg.full_observations,
-        enc_hidden_dim=model_cfg.enc_hidden_dim,
-        dec_hidden_dim=model_cfg.dec_hidden_dim,
-        blocks=model_cfg.dec_blocks
-    )
+    res_str = 'var' if data_cfg.vary_resolution else 'fix'
+    obs_str = 'full' if data_cfg.full_observations else 'partial'
+    if train_cfg.benchmark:
+        model_folder = f'models/benchmark_{obs_str}_obs_{res_str}_res'
+        filename = 'mlp-benchmark'
+        model = BenchmarkMLP()
+    else:
+        model_folder = f'models/model_{obs_str}_obs_{res_str}_res'
+        filename = 'deep-hill-best-model'
+        model = DeepHillModel(
+            in_channels=model_cfg.in_channels,
+            full_obs=data_cfg.full_observations,
+            enc_hidden_dim=model_cfg.enc_hidden_dim,
+            dec_hidden_dim=model_cfg.dec_hidden_dim,
+            blocks=model_cfg.dec_blocks
+        )
     
     for fold in range(data_cfg.folds):
-        best_model_path = run_training(model, device, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, fold)
+        best_model_path = run_training(model, device, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, model_folder, filename, fold)
     

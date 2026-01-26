@@ -23,3 +23,4 @@ class TrainingConfig:
     patience: int = 5
     epochs: int = 75
     seed: int = 42
+    benchmark: bool = False

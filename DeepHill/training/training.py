@@ -7,11 +7,11 @@ from DeepHill.training.lightning_module import DeepHillLightningModule
 from DeepHill.data.lightning_datamodule import CrossValDataModule
 
     
-def run_training(model, device, train_loaders, val_loaders, test_loaders, train_config, data_config, fold):
+def run_training(model, device, train_loaders, val_loaders, test_loaders, train_config, data_config, model_folder, filename, fold):
     
     pl.seed_everything(train_config.seed, workers=True)
     lit_model = DeepHillLightningModule(model=model, lr=train_config.lr, weight_decay=train_config.weight_decay)
-    model_checkpoint, early_stopping = define_callbacks(train_config, data_config, fold)
+    model_checkpoint, early_stopping = define_callbacks(train_config, data_config, model_folder, filename, fold)
     datamodule = CrossValDataModule(
         train_dataset=train_loaders[fold].dataset,
         val_dataset=val_loaders[fold].dataset,
@@ -25,23 +25,17 @@ def run_training(model, device, train_loaders, val_loaders, test_loaders, train_
         callbacks=[model_checkpoint, early_stopping],
     )
 
-    trainer.fit(lit_model, datamodule=datamodule)
-    # trainer.test(model=lit_model, datamodule=datamodule,ckpt_path="best") maybe define test method (would have no transform back)
-    
+    trainer.fit(lit_model, datamodule=datamodule)    
     best_ckpt = trainer.checkpoint_callback.best_model_path
     return best_ckpt
     
-def define_callbacks(train_confing, data_config, fold):
-    res_str = 'var' if data_config.vary_resolution else 'fix'
-    obs_str = 'full' if data_config.full_observations else 'partial'
-    
-    model_folder = f'model_{obs_str}_obs_{res_str}_res'
+def define_callbacks(train_confing, data_config, model_folder, filename, fold):
     model_checkpoint = ModelCheckpoint(
         monitor='val_loss',
         mode='min',
         save_top_k=1,
-        dirpath=f'results/models/{model_folder}/fold_{fold}',
-        filename='deep-hill-best-model'
+        dirpath=f'results/{model_folder}/fold_{fold}',
+        filename=filename
     )
     
     early_stopping = EarlyStopping(monitor='val_loss', patience=train_confing.patience, mode='min')

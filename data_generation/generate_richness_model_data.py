@@ -35,9 +35,9 @@ def simulate_species_richness(num_species, env_covariates, key) -> xr.DataArray:
 
 def initialize_generation(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False):
     if load:
-        with xr.open_dataset("../data/intermediate_data/CHELSA_Switzerland.nc") as ds:
+        with xr.open_dataset("../data/intermediate_data/CHELSA_Switzerland.nc", engine="h5netcdf") as ds:
             env_covariates = ds.load()
-        species_counts = xr.open_dataarray("../data/intermediate_data/species_counts.nc")
+        species_counts = xr.open_dataarray("../data/intermediate_data/species_counts.nc", engine="h5netcdf")
     else:
         env_covariates = load_environmental_covariates(path)
         if not key:
@@ -274,7 +274,7 @@ if __name__ == "__main__":
     tile_size = 25
     target_sizes = list(range(1,tile_size,2)) + [tile_size]
     num_species=1000
-    full_obs = False
+    full_obs = True
 
     path=PATH_ENV_COVARIATES
     load = True
@@ -318,6 +318,7 @@ if __name__ == "__main__":
                                 location_indices=test_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
     else:
+        # Currently not working (probably wont be needed)
         max_points = 50000
         final_path = PATH_FINAL_DATA + f'TEST_training_data_rand_flat_hill_ts{tile_size}'
         final_path = final_path + '.h5' if not full_obs else final_path + '_full_obs.h5'
