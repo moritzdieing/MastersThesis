@@ -5,13 +5,14 @@ from torch.utils.data import DataLoader
 
 from DeepHill.data.datasets import HillDataset
 
-def transform_labels(labels: np.ndarray):
+def transform_labels(labels: np.ndarray, mean=None, std=None):
     """
     Log transform & normalize labels. Sampling rate is excluded.
     """
     labels = np.log(labels + 1.0)
-    mean = labels.mean(axis=0)
-    std = labels.std(axis=0)
+    if mean is None: 
+        mean = labels.mean(axis=0)
+        std = labels.std(axis=0)
     return (labels - mean) / std, mean, std
     
 def load_h5(path: str):
@@ -35,8 +36,8 @@ def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray
         y_train = y_train[mask]
         train_selectors = train_selectors[mask]
         
-    y_train[:,:,:-1], _, _ = transform_labels(y_train[:,:,:-1])
-    y_test[:,:,:-1], mean, std = transform_labels(y_test[:,:,:-1])
+    y_train[:,:,:-1], mean, std = transform_labels(y_train[:,:,:-1])
+    y_test[:,:,:-1], _, _ = transform_labels(y_test[:,:,:-1], mean, std)
     
     X_train, X_val, y_train, y_val, sel_train, sel_val = train_test_split(X_train, y_train, train_selectors, test_size=1/6, random_state=42)
     
