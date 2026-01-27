@@ -16,14 +16,13 @@ def main():
         data_cfg.folds, 
         data_cfg.batch_size, 
         data_cfg.vary_resolution, 
-        data_cfg.dataset_size, 
+        data_cfg.dataset_size,
+        data_cfg.threshold_loading, 
         data_cfg.sr_threshold, 
-        data_cfg.threshold_loading,
         data_cfg.full_observations
     )
     model = DeepHillModel(
         in_channels=model_cfg.in_channels,
-        full_obs=data_cfg.full_observations,
         enc_hidden_dim=model_cfg.enc_hidden_dim,
         dec_hidden_dim=model_cfg.dec_hidden_dim,
         blocks=model_cfg.dec_blocks

@@ -9,11 +9,9 @@ def transform_labels(labels: np.ndarray):
     """
     Log transform & normalize labels. Sampling rate is excluded.
     """
-    print(labels[0:10])
     labels = np.log(labels + 1.0)
     mean = labels.mean(axis=0)
     std = labels.std(axis=0)
-    print(mean, std)
     return (labels - mean) / std, mean, std
     
 def load_h5(path: str):
