@@ -18,6 +18,7 @@ def main():
         data_cfg.vary_resolution, 
         data_cfg.dataset_size, 
         data_cfg.sr_threshold, 
+        data_cfg.threshold_loading,
         data_cfg.full_observations
     )
     model = DeepHillModel(

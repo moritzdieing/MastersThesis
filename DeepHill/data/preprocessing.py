@@ -9,9 +9,11 @@ def transform_labels(labels: np.ndarray):
     """
     Log transform & normalize labels. Sampling rate is excluded.
     """
+    print(labels[0:10])
     labels = np.log(labels + 1.0)
     mean = labels.mean(axis=0)
     std = labels.std(axis=0)
+    print(mean, std)
     return (labels - mean) / std, mean, std
     
 def load_h5(path: str):
@@ -24,11 +26,12 @@ def generate_selectors(vary_resolution: bool, dataset_size: tuple):
     else:
         return np.full((dataset_size[0],), 12), np.full((dataset_size[1],), 12) # always pick last label (25x25 image)
     
-def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray, test_selectors: np.ndarray, sr_threshold: float):
+def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray, test_selectors: np.ndarray, threshold_loading: bool, sr_threshold: float):
     X_train, y_train = load_h5(train_path)
     X_test, y_test = load_h5(test_path)
     
-    if sr_threshold < 1.0:
+    # since eval. should be done on full obs., maybe use later
+    if threshold_loading:
         mask = y_train[:, -1, 3] <= sr_threshold
         X_train = X_train[mask]
         y_train = y_train[mask]
@@ -45,7 +48,7 @@ def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray
     
     return train_ds, val_ds, test_ds, (mean, std)
 
-def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, sr_threshold: float, full_observations: bool):
+def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, threshold_loading: bool, sr_threshold: float, full_observations: bool):
     train_selectors, test_selectors = generate_selectors(vary_resolution, dataset_size)
     
     train_loaders, val_loaders, test_loaders = [], [], []
@@ -61,6 +64,7 @@ def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, 
             test_path,
             train_selectors,
             test_selectors,
+            threshold_loading,
             sr_threshold
         )
         

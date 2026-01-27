@@ -3,7 +3,7 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
-def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha, extrapolate_only=False):
+def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha, sr_threshold, extrapolate_only=False):
     lit_model.eval()
 
     allp_flat, allt_flat = [], []
