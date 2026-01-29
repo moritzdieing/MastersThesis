@@ -8,6 +8,8 @@ from DeepHill.model.benchmark_model import BenchmarkMLP
 from DeepHill.training.training import run_training
 from DeepHill.training.lightning_module import DeepHillLightningModule
 
+from scripts.utils import get_folder_path
+
 if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(device)
@@ -23,17 +25,16 @@ if __name__ == "__main__":
         data_cfg.dataset_size,
         data_cfg.threshold_loading, 
         data_cfg.sr_threshold, 
-        data_cfg.full_observations
+        data_cfg.full_observations,
+        data_cfg.fine_grid
     )
     
-    res_str = 'var' if data_cfg.vary_resolution else 'fix'
-    obs_str = 'full' if data_cfg.full_observations else 'partial'
     if train_cfg.benchmark:
-        model_folder = f'models/benchmark_{obs_str}_obs_{res_str}_res'
+        model_folder = f'models/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'mlp-benchmark'
         model = BenchmarkMLP()
     else:
-        model_folder = f'models/model_{obs_str}_obs_{res_str}_res'
+        model_folder = f'models/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'deep-hill-best-model'
         model = DeepHillModel(
             in_channels=model_cfg.in_channels,
@@ -44,4 +45,4 @@ if __name__ == "__main__":
     
     for fold in range(data_cfg.folds):
         best_model_path = run_training(model, device, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, model_folder, filename, fold)
-    
+    print("Done!")

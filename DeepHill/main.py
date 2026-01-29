@@ -19,7 +19,8 @@ def main():
         data_cfg.dataset_size,
         data_cfg.threshold_loading, 
         data_cfg.sr_threshold, 
-        data_cfg.full_observations
+        data_cfg.full_observations,
+        data_cfg.fine_grid
     )
     model = DeepHillModel(
         in_channels=model_cfg.in_channels,

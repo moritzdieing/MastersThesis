@@ -9,8 +9,8 @@ import matplotlib.pyplot as plt
 
 from synthetic_distribution_model.simulator import load_environmental_covariates, sample_individual_counts, compute_species_suitability
 
-PATH_ENV_COVARIATES = "../data/CHELSA/CHELSA_EU.nc"
-PATH_FINAL_DATA = "../data/final_data/"
+PATH_ENV_COVARIATES = "data/CHELSA/CHELSA_EU.nc"
+PATH_FINAL_DATA = "data/final_data/"
 
 def simulate_species_richness(num_species, env_covariates, key) -> xr.DataArray:
     key, suitability_key, count_key = jax.random.split(key, 3)
@@ -35,9 +35,9 @@ def simulate_species_richness(num_species, env_covariates, key) -> xr.DataArray:
 
 def initialize_generation(num_species=1000, key=None, path=PATH_ENV_COVARIATES, load=False):
     if load:
-        with xr.open_dataset("../data/intermediate_data/CHELSA_Switzerland.nc", engine="h5netcdf") as ds:
+        with xr.open_dataset("data/intermediate_data/CHELSA_Switzerland.nc", engine="h5netcdf") as ds:
             env_covariates = ds.load()
-        species_counts = xr.open_dataarray("../data/intermediate_data/species_counts.nc", engine="h5netcdf")
+        species_counts = xr.open_dataarray("data/intermediate_data/species_counts.nc", engine="h5netcdf")
     else:
         env_covariates = load_environmental_covariates(path)
         if not key:
@@ -172,7 +172,7 @@ def process_target_tile(species_array, point, tile_size,sampling_rate, sampling_
     target_tile = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
     return target_tile
 
-def generate_training_data_rand(iteration_key, species_array, env_array, final_path, location_indices, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False):
+def generate_training_data_rand(iteration_key, species_array, env_array, final_path, location_indices, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False, sr_max=1.0):
     hill_indices=jnp.asarray([0,1,2])
 
     buffer_input_tiles = []
@@ -205,7 +205,7 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
     write_pos = 0
     while generated_points < max_points:
         sr_key, location_key, sampling_key, iteration_key = jax.random.split(iteration_key, 4)
-        sr = jnp.array(1.0) if full_obs else jnp.round(jax.random.uniform(sr_key), 2) # round to 2 digits after decimal
+        sr = jnp.array(1.0) if full_obs else jnp.round(jax.random.uniform(sr_key, maxval=sr_max), 2) # round to 2 digits after decimal
         points = location_indices[jax.random.randint(location_key, (points_per_sr,), 0, len(location_indices))]
 
         input_tiles = batch_process_input_jit(env_array, points, tile_size)
@@ -227,7 +227,6 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
         buffer_input_tiles.append(input_tiles)
         buffer_target_tiles.append(div_index_target_tiles)
 
-        print(generated_points)
         if buffer_length >= flush_limit:
             flush_input_tiles = np.concatenate(buffer_input_tiles, axis=0)
             flush_target_tiles = np.concatenate(buffer_target_tiles, axis=0)
@@ -274,7 +273,7 @@ if __name__ == "__main__":
     tile_size = 25
     target_sizes = list(range(1,tile_size,2)) + [tile_size]
     num_species=1000
-    full_obs = True
+    full_obs = False
 
     path=PATH_ENV_COVARIATES
     load = True
@@ -287,6 +286,7 @@ if __name__ == "__main__":
     y_sample_max = species_array.shape[1]
 
     cross_val = True
+    sr_max = 0.9
     if cross_val:
         n_folds = 6
         checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4))
@@ -296,7 +296,7 @@ if __name__ == "__main__":
             base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
             masked_checker = checkerboard == i
             # training
-            path = base_path + f'checker_training_data_rand_flat_hill_ts{tile_size}'
+            path = base_path + f'checker_training_data_rand_flat_hill_ts{tile_size}_sr{sr_max}'
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             train_mask = compute_mask(masked_checker, window_size=tile_size)
             train_indices = np.column_stack(np.where(train_mask))
@@ -305,9 +305,9 @@ if __name__ == "__main__":
                                 species_array, env_array,
                                 final_path=path, 
                                 location_indices=train_indices,
-                                tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs)
+                                tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs, sr_max=sr_max)
             # testing
-            path = base_path + f'checker_test_data_rand_flat_hill_ts{tile_size}'
+            path = base_path + f'checker_test_data_rand_flat_hill_ts{tile_size}_sr{sr_max}'
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             test_mask = compute_mask(~masked_checker, window_size=tile_size)
             test_indices = np.column_stack(np.where(test_mask))
@@ -317,6 +317,7 @@ if __name__ == "__main__":
                                 final_path=path, 
                                 location_indices=test_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
+        print("Done!")
     else:
         # Currently not working (probably wont be needed)
         max_points = 50000

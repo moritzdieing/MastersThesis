@@ -8,6 +8,8 @@ from DeepHill.model.benchmark_model import BenchmarkMLP
 from DeepHill.training.lightning_module import DeepHillLightningModule
 from DeepHill.evaluation.evaluate_model import evaluate_single_model
 
+from scripts.utils import get_folder_path
+
 def load_predictions(hill_alpha=0):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
@@ -23,22 +25,18 @@ def load_predictions(hill_alpha=0):
         data_cfg.dataset_size, 
         data_cfg.threshold_loading,
         data_cfg.sr_threshold, 
-        data_cfg.full_observations
+        data_cfg.full_observations,
+        data_cfg.fine_grid
     )
-    
-    # model folder used to load the best models
-    res_str = 'var' if data_cfg.vary_resolution else 'fix'
-    obs_str = 'full' if data_cfg.full_observations else 'partial'
-    model_folder = f'model_{obs_str}_obs_{res_str}_res'
     
     predictions, targets = [], []
     for fold in range(data_cfg.folds):
         if train_cfg.benchmark:
-            model_folder = f'benchmark_{obs_str}_obs_{res_str}_res'
+            model_folder = f'benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             filename = 'mlp-benchmark'
             model = BenchmarkMLP()
         else:
-            model_folder = f'model_{obs_str}_obs_{res_str}_res'
+            model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             filename = 'deep-hill-best-model'
             model = DeepHillModel(
                 in_channels=model_cfg.in_channels,

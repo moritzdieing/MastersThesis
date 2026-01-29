@@ -24,6 +24,7 @@ def run_training(model, device, train_loaders, val_loaders, test_loaders, train_
         devices=1,
         callbacks=[model_checkpoint, early_stopping],
         enable_progress_bar=False,
+        log_every_n_steps=196 # currently for one epoch
     )
 
     trainer.fit(lit_model, datamodule=datamodule)    

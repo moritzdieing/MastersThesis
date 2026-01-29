@@ -13,13 +13,12 @@ from DeepHill.evaluation.scatter_results import ScatterPlotter
 from DeepHill.model.deephill_model import DeepHillModel
 
 from scripts.evaluation.load_predictions import load_predictions
+from scripts.utils import get_folder_path
 
 if __name__ == "__main__":
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     data_cfg, model_cfg, train_cfg = DataConfig(), ModelConfig(), TrainingConfig()
-    res_str = 'var' if data_cfg.vary_resolution else 'fix'
-    obs_str = 'full' if data_cfg.full_observations else 'partial'
-    model_folder = f'model_{obs_str}_obs_{res_str}_res'
+    model_folder = get_folder_path(data_cfg, False)
     sr_threshs = [0.3,0.5,0.7,0.9,1.0]
     hill_alpha = 0
 
@@ -41,7 +40,7 @@ if __name__ == "__main__":
         data_cfg.sr_threshold = sr_thresh
         full_preds, full_targets = [], []
         for fold in range(data_cfg.folds):
-            best_model_path = f'results/sr_models/{model_folder}/fold_{fold}/deep-hill-best-model-sr-thresh{sr_thresh}.ckpt'
+            best_model_path = f'results/sr_models/model_{model_folder}/fold_{fold}/deep-hill-best-model-sr-thresh{sr_thresh}.ckpt'
             model = DeepHillModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -56,14 +55,15 @@ if __name__ == "__main__":
             predictions, targets = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], hill_alpha, sr_thresh)
             mse = mean_squared_error(np.array(predictions), np.array(targets))
             sr_dict[sr_thresh].append(mse)
-        
+
+    complete_dict = {} 
     for key, val_list in sr_dict.items():
-        sr_dict[key] = {
+        complete_dict[key] = {
             'mean': statistics.mean(val_list),
             'std' : statistics.stdev(val_list)
         }
 
     filename = f'hill_idx{hill_alpha}_eval_full_obs.png' # TODO need to adapt here for different datasets
-    plot_sr_thresh(sr_dict, model_folder, hill_alpha, extrapolate_only, filename)
+    plot_sr_thresh(complete_dict, sr_dict, model_folder, hill_alpha, extrapolate_only, filename)
 
 

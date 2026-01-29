@@ -47,16 +47,17 @@ def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray
     
     return train_ds, val_ds, test_ds, (mean, std)
 
-def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, threshold_loading: bool, sr_threshold: float, full_observations: bool):
+def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, threshold_loading: bool, sr_threshold: float, full_observations: bool, fine_grid: bool):
     train_selectors, test_selectors = generate_selectors(vary_resolution, dataset_size)
     
     train_loaders, val_loaders, test_loaders = [], [], []
     test_stats = []
     
     path_suffix = '_full_obs.h5' if full_observations else '.h5'
+    grid_string = 'fine_' if fine_grid else ''
     for fold in range(folds):
-        train_path = f'./data/final_data/cross_val/fold_{fold}/checker_training_data_rand_flat_hill_ts25' + path_suffix
-        test_path = f'./data/final_data/cross_val/fold_{fold}/checker_test_data_rand_flat_hill_ts25' + path_suffix   
+        train_path = f'./data/final_data/cross_val/fold_{fold}/{grid_string}checker_training_data_rand_flat_hill_ts25' + path_suffix
+        test_path = f'./data/final_data/cross_val/fold_{fold}/{grid_string}checker_test_data_rand_flat_hill_ts25' + path_suffix   
         
         train_ds, val_ds, test_ds, test_stat = create_datasets(
             train_path,
@@ -73,5 +74,3 @@ def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, 
         test_stats.append(test_stat)
 
     return train_loaders, val_loaders, test_loaders, test_stats
-
-    

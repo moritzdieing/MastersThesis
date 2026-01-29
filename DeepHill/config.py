@@ -9,10 +9,11 @@ class ModelConfig:
 
 @dataclass
 class DataConfig:
+    fine_grid: bool = False
     folds: int = 6
     batch_size: int = 128
     vary_resolution: bool = True
-    full_observations: bool = False
+    full_observations: bool = False 
     dataset_size: tuple = (30000, 5000)
     threshold_loading: bool = False
     sr_threshold: float = 1.0
