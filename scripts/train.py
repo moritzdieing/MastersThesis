@@ -4,6 +4,7 @@ import torch
 from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
 from DeepHill.data.preprocessing import create_crossval_loaders
 from DeepHill.model.deephill_model import DeepHillModel
+from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
 from DeepHill.model.benchmark_model import BenchmarkMLP
 from DeepHill.training.training import run_training
 from DeepHill.training.lightning_module import DeepHillLightningModule
