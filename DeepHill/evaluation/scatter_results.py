@@ -15,10 +15,10 @@ class ScatterPlotter():
         base_path.mkdir(parents=True, exist_ok=True)
         
     @staticmethod
-    def create_store_plot(predictions, targets, path, hill_idx):
+    def create_store_plot(predictions, targets, colors, path, hill_idx, folds):
         corr = np.corrcoef(predictions, targets)[0, 1]
         plt.figure(figsize=(6, 6))
-        plt.scatter(predictions, targets, s=5, alpha=0.5)
+        scatter = plt.scatter(predictions, targets, s=5, c=colors, cmap="tab10", alpha=0.5, vmin=0, vmax=folds - 1)
         plt.plot(
             [min(predictions), max(predictions)],
             [min(predictions), max(predictions)],
@@ -32,15 +32,18 @@ class ScatterPlotter():
         
     def store_per_fold_scatter(self, fold):
         path = f'results/plots/scatter_plots/{self.model_folder}/hill_idx{self.hill_idx}/per_fold{fold}_scatter.png'
-        self.create_store_plot(self.all_predictions[fold], self.all_targets[fold], path, self.hill_idx)
+        samples = self.all_predictions[fold].shape
+        self.create_store_plot(self.all_predictions[fold], self.all_targets[fold], list(np.full(samples, fold)), path, self.hill_idx, self.folds)
         
     def store_complete_scatter(self, per_fold_samples=1000):
         path = f'results/plots/scatter_plots/{self.model_folder}/hill_idx{self.hill_idx}/complete_scatter.png'
         
         predictions = []
         targets = []
+        colors = []
         for fold in range(self.folds):
-            inds = np.random.choice(self.all_predictions[fold].shape[0], size=1000, replace=False)
+            inds = np.random.choice(self.all_predictions[fold].shape[0], size=per_fold_samples, replace=False)
             predictions.extend(self.all_predictions[fold][inds])
             targets.extend(self.all_targets[fold][inds])
-        self.create_store_plot(predictions, targets, path, self.hill_idx)
+            colors.extend(list(np.full((per_fold_samples,), fold)))
+        self.create_store_plot(predictions, targets, colors, path, self.hill_idx, self.folds)

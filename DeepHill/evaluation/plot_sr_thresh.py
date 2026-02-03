@@ -4,7 +4,7 @@ import numpy as np
 import pathlib
 
 def plot_sr_thresh(complete_results, fold_results, model_folder, hill_idx, extrapolate_only, filename):
-    path_str = f'results/plots/sampling_rate_threshold/model_{model_folder}/'
+    path_str = f'results/plots/sampling_rate_threshold/{model_folder}/'
     base_path = pathlib.Path(path_str)
     base_path.mkdir(parents=True, exist_ok=True)
 

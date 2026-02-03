@@ -5,14 +5,13 @@ from torch.utils.data import DataLoader
 
 from DeepHill.data.datasets import HillDataset
 
-def transform_labels(labels: np.ndarray, mean=None, std=None):
+def transform_labels(labels: np.ndarray):
     """
     Log transform & normalize labels. Sampling rate is excluded.
     """
     labels = np.log(labels + 1.0)
-    if mean is None: 
-        mean = labels.mean(axis=0)
-        std = labels.std(axis=0)
+    mean = labels.mean(axis=0)
+    std = labels.std(axis=0)
     return (labels - mean) / std, mean, std
     
 def load_h5(path: str):
@@ -25,19 +24,11 @@ def generate_selectors(vary_resolution: bool, dataset_size: tuple):
     else:
         return np.full((dataset_size[0],), 12), np.full((dataset_size[1],), 12) # always pick last label (25x25 image)
     
-def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray, test_selectors: np.ndarray, threshold_loading: bool, sr_threshold: float):
+def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray, test_selectors: np.ndarray):
     X_train, y_train = load_h5(train_path)
     X_test, y_test = load_h5(test_path)
-    
-    # since eval. should be done on full obs., maybe use later
-    if threshold_loading:
-        mask = y_train[:, -1, 3] <= sr_threshold
-        X_train = X_train[mask]
-        y_train = y_train[mask]
-        train_selectors = train_selectors[mask]
         
     y_train[:,:,:-1], mean, std = transform_labels(y_train[:,:,:-1])
-    y_test[:,:,:-1], _, _ = transform_labels(y_test[:,:,:-1], mean, std)
     
     X_train, X_val, y_train, y_val, sel_train, sel_val = train_test_split(X_train, y_train, train_selectors, test_size=1/6, random_state=42)
     
@@ -47,25 +38,26 @@ def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray
     
     return train_ds, val_ds, test_ds, (mean, std)
 
-def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, threshold_loading: bool, sr_threshold: float, full_observations: bool, fine_grid: bool):
+def create_crossval_loaders(folds: int, batch_size: int, vary_resolution: bool, dataset_size: tuple, threshold_loading: bool, sr_threshold: float, full_observations: bool, fine_grid: bool, test_suffix=None):
     train_selectors, test_selectors = generate_selectors(vary_resolution, dataset_size)
     
     train_loaders, val_loaders, test_loaders = [], [], []
     test_stats = []
     
-    path_suffix = '_full_obs.h5' if full_observations else '.h5'
+    obs_string = '_full_obs' if full_observations else ''
     grid_string = 'fine_' if fine_grid else ''
+    thresh_string = f'_sr{sr_threshold}.h5' if (threshold_loading and sr_threshold != 1.0) else '.h5'
     for fold in range(folds):
-        train_path = f'./data/final_data/cross_val/fold_{fold}/{grid_string}checker_training_data_rand_flat_hill_ts25' + path_suffix
-        test_path = f'./data/final_data/cross_val/fold_{fold}/{grid_string}checker_test_data_rand_flat_hill_ts25' + path_suffix   
-        
+        train_path = f'./data/final_data/cross_val/fold_{fold}/{grid_string}checker_training_data_rand_flat_hill_ts25' + obs_string + thresh_string
+        if not test_suffix:
+            test_suffix = f'{grid_string}checker_test_data_rand_flat_hill_ts25' + obs_string + thresh_string   
+        test_path = f'./data/final_data/cross_val/fold_{fold}/' + test_suffix
+
         train_ds, val_ds, test_ds, test_stat = create_datasets(
             train_path,
             test_path,
             train_selectors,
             test_selectors,
-            threshold_loading,
-            sr_threshold
         )
         
         train_loaders.append(DataLoader(train_ds, batch_size=batch_size, shuffle=True))

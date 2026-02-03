@@ -7,15 +7,15 @@ from DeepHill.model.multibranch_encoder import MultipleBranchEncoder
 from DeepHill.model.performance_tuner import FiLM, CalibratedHead
 
 class DeepHillWeibullModel(nn.Module):
-    
-    NUM_LABELS = 3
 
-    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, *args, **kwargs):
+    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, evaluate=False, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.num_labels = 3
+        self.evaluate = evaluate
         self.sampling_embed = FiLM(1, enc_hidden_dim)
         self.encoder = MultipleBranchEncoder(hidden_dim=enc_hidden_dim, num_branches=10)
         self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2)
-        self.calibration = nn.ModuleList([CalibratedHead(dec_hidden_dim, 4) for _ in range(self.NUM_LABELS)])
+        self.calibration = nn.ModuleList([CalibratedHead(dec_hidden_dim, 4) for _ in range(self.num_labels)])
 
     def forward(self, x, sampling_rate, resolution):
         x = self.encoder(x, resolution)
@@ -25,12 +25,15 @@ class DeepHillWeibullModel(nn.Module):
         x = gamma * x + beta
         x = self.decoder(x)
 
-        sampling_rate = sampling_rate - 1e-6
-        sampling_rate = (sampling_rate / (1 - sampling_rate)).unsqueeze(1)
+        eps = 1e-6
+        sampling_rate = -torch.log1p(-sampling_rate + eps).unsqueeze(1)
         outs = []
-        for idx in range(self.NUM_LABELS):
+        for idx in range(self.num_labels):
             b, c, d, e = self._extract_b_c_d_e(self.calibration[idx](x[:, idx:idx+1]))
-            outs.append(self._weibull_4p(sampling_rate, b, c, d, e))
+            if self.evaluate:
+                outs.append(c) # asymptotic performance (sr towards inf)
+            else:
+                outs.append(self._weibull_4p(sampling_rate, b, c, d, e))
         y = torch.cat(outs, dim=1)
         return y
     

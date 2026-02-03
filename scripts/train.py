@@ -35,14 +35,23 @@ if __name__ == "__main__":
         filename = 'mlp-benchmark'
         model = BenchmarkMLP()
     else:
-        model_folder = f'models/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'deep-hill-best-model'
-        model = DeepHillModel(
-            in_channels=model_cfg.in_channels,
-            enc_hidden_dim=model_cfg.enc_hidden_dim,
-            dec_hidden_dim=model_cfg.dec_hidden_dim,
-            blocks=model_cfg.dec_blocks
-        )
+        if train_cfg.weibull:
+            model_folder = f'models/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model = DeepHillWeibullModel(
+                in_channels=model_cfg.in_channels,
+                enc_hidden_dim=model_cfg.enc_hidden_dim,
+                dec_hidden_dim=model_cfg.dec_hidden_dim,
+                blocks=model_cfg.dec_blocks,
+            )
+        else:
+            model_folder = f'models/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model = DeepHillModel(
+                in_channels=model_cfg.in_channels,
+                enc_hidden_dim=model_cfg.enc_hidden_dim,
+                dec_hidden_dim=model_cfg.dec_hidden_dim,
+                blocks=model_cfg.dec_blocks,
+            )
     
     for fold in range(data_cfg.folds):
         best_model_path = run_training(model, device, train_loaders, val_loaders, test_loaders, train_cfg, data_cfg, model_folder, filename, fold)

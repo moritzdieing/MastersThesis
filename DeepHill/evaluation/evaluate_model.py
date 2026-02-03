@@ -27,8 +27,6 @@ def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha
             res_ind = ((res * 25 - 1) / 2).astype(int)
             preds = np.exp(preds * test_stats[1][res_ind, hill_alpha] +
                            test_stats[0][res_ind, hill_alpha]) - 1
-            targets = np.exp(targets * test_stats[1][res_ind, hill_alpha] +
-                             test_stats[0][res_ind, hill_alpha]) - 1
 
             allp_flat.extend(preds.flatten())
             allt_flat.extend(targets.flatten())

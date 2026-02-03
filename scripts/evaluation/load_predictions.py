@@ -37,14 +37,23 @@ def load_predictions(hill_alpha=0):
             filename = 'mlp-benchmark'
             model = BenchmarkMLP()
         else:
-            model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             filename = 'deep-hill-best-model'
-            model = DeepHillModel(
-                in_channels=model_cfg.in_channels,
-                enc_hidden_dim=model_cfg.enc_hidden_dim,
-                dec_hidden_dim=model_cfg.dec_hidden_dim,
-                blocks=model_cfg.dec_blocks
-            )
+            if train_cfg.weibull:
+                model_folder = f'weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model = DeepHillWeibullModel(
+                    in_channels=model_cfg.in_channels,
+                    enc_hidden_dim=model_cfg.enc_hidden_dim,
+                    dec_hidden_dim=model_cfg.dec_hidden_dim,
+                    blocks=model_cfg.dec_blocks
+                )
+            else:
+                model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model = DeepHillModel(
+                    in_channels=model_cfg.in_channels,
+                    enc_hidden_dim=model_cfg.enc_hidden_dim,
+                    dec_hidden_dim=model_cfg.dec_hidden_dim,
+                    blocks=model_cfg.dec_blocks
+                )
         best_model_path = f'results/models/{model_folder}/fold_{fold}/{filename}.ckpt'
         lit_model = DeepHillLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,

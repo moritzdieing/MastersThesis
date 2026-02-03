@@ -1,3 +1,5 @@
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 import jax
 import jax.numpy as jnp
@@ -286,7 +288,7 @@ if __name__ == "__main__":
     y_sample_max = species_array.shape[1]
 
     cross_val = True
-    sr_max = 0.9
+    sr_max = 0.3
     if cross_val:
         n_folds = 6
         checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4))
