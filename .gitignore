@@ -10,6 +10,9 @@ lightning_logs/
 *.sh
 *.Identifier
 stdout/
+*.nc
+*.parquet
+.DS_Store
 
 # Python-generated files
 __pycache__/
