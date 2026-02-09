@@ -3,6 +3,7 @@ import xarray as xr
 from pathlib import Path
 import numpy as np
 import os
+import geopandas as gpd
 from tqdm import tqdm
 from rasterio.enums import Resampling
 
@@ -41,7 +42,7 @@ class EnvironmentalFeatureDataset():
         self.dem_cache = self.cache_dir / 'dem_cache.nc'
         self.lc_cache = self.cache_dir / 'landcover_cache.nc'        
 
-    def load(self, use_cache=True):
+    def load(self, use_cache=True, bbox=None):
         """
         Loads and combines environmental raster data into a single xarray Dataset.
         
@@ -68,7 +69,7 @@ class EnvironmentalFeatureDataset():
         ref_da = dem_ds['elevation']
                 
         # Load other datasets cropped to DEM extent
-        chelsa_ds = self._load_chelsa(ref_da, use_cache)
+        chelsa_ds = self._load_chelsa(ref_da, use_cache, bbox)
         lc_ds = self._load_landcover(ref_da, use_cache)
                 
         # we do not merge lc_ds here as it is np.int16
@@ -76,7 +77,7 @@ class EnvironmentalFeatureDataset():
         
         return chelsa_dem_ds, lc_ds
     
-    def _load_chelsa(self, ref_da, use_cache=True):
+    def _load_chelsa(self, ref_da, use_cache=True, bbox=None):
         """Load CHELSA bioclimatic variables and reproject to target CRS.
         
         Args:
@@ -89,8 +90,24 @@ class EnvironmentalFeatureDataset():
         # Check cache
         if use_cache and self.chelsa_cache.is_file():
             print(f"Loading CHELSA from cache: {self.chelsa_cache}")
-            ds = xr.open_dataset(self.chelsa_cache)
+            ds = xr.open_dataset(self.chelsa_cache, engine="h5netcdf")
             if ds.rio.bounds() == ref_da.rio.bounds():
+                
+                if bbox is not None:
+                    bbox_gdf = gpd.GeoDataFrame([1], geometry=[bbox], crs="EPSG:4326")
+                    bbox_gdf = bbox_gdf.to_crs("EPSG:3035")
+                    bbox_transformed = bbox_gdf.geometry.iloc[0]
+
+                    minx, miny, maxx, maxy = bbox_transformed.bounds
+                    ds = ds.where(
+                        (ds["x"] >= minx)
+                        & (ds["x"] <= maxx)
+                        & (ds["y"] >= miny)
+                        & (ds["y"] <= maxy),
+                        drop=True,
+                    )
+
+                print(f'HERE: {np.asarray(ds.to_dataarray().transpose("x", "y", "variable").data).shape}')
                 return ds
             else:
                 print("Cache does not match reference grid, recompiling.")
@@ -131,7 +148,7 @@ class EnvironmentalFeatureDataset():
         # Check cache
         if use_cache and self.dem_cache.exists():
             print(f"Loading DEM from cache: {self.dem_cache}")
-            dataset = xr.open_dataset(self.dem_cache)
+            dataset = xr.open_dataset(self.dem_cache, engine="h5netcdf")
             return dataset
         
         print("Loading DEM data...")
@@ -169,7 +186,7 @@ class EnvironmentalFeatureDataset():
         # Check cache
         if use_cache and self.lc_cache.exists():
             print(f"Loading landcover from cache: {self.lc_cache}")
-            lc_ds = xr.open_dataset(self.lc_cache)
+            lc_ds = xr.open_dataset(self.lc_cache, engine="h5netcdf")
             if lc_ds.rio.bounds() == ref_da.rio.bounds():
                 return lc_ds
             else:

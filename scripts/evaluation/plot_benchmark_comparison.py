@@ -11,5 +11,5 @@ if __name__ == "__main__":
     hill_alpha = 0
     model_folder = f'{get_folder_path(data_cfg, False)}/hill_idx{hill_alpha}'
     
-    metric_name = "mse"
+    metric_name = "rmse"
     boxplot_metric(metric_name, model_folder, data_cfg.folds)

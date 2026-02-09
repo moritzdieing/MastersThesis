@@ -13,8 +13,8 @@ from tqdm import tqdm
 from shapely.geometry import box
 from scipy.spatial import cKDTree
 
-# from empirical_data.data_processing.utils_eva import EVADataset
-from utils_eva import EVADataset
+# from utils_eva import EVADataset
+from data_processing.utils_eva import EVADataset
 
 
 def compute_single_square_stats_ckdtree(
@@ -124,7 +124,7 @@ def compute_single_square_stats_ckdtree(
 def run_SR_compilation_ckdtree(
     df: gpd.GeoDataFrame,
     n_sp_units: int,
-    area_range: tuple,
+    unit_area: int,
     verbose: bool = True,
     random_state: int = 42,
 ) -> gpd.GeoDataFrame:
@@ -158,11 +158,12 @@ def run_SR_compilation_ckdtree(
     rng = np.random.default_rng(random_state)
     
     n_plots = len(coords)
-    log_area_min, log_area_max = np.log(area_range[0]), np.log(area_range[1])
     
     # Pre-allocate result arrays
     observed_areas = np.empty(n_sp_units, dtype=np.float64)
     sp_unit_areas = np.empty(n_sp_units, dtype=np.float64)
+    zoom_areas = np.empty(n_sp_units, dtype=np.float64)
+    resolutions = np.empty(n_sp_units, dtype=np.float64)
     srs = np.empty(n_sp_units, dtype=np.int32)
     geometries = []
     
@@ -180,13 +181,12 @@ def run_SR_compilation_ckdtree(
         center_coords = coords[center_idx]
         
         # Sample area from log-uniform distribution
-        u = rng.uniform(0, 1)
-        log_area = log_area_min + u * (log_area_max - log_area_min)
-        area = np.exp(log_area)
-        half_length = np.sqrt(area) / 2
+        # TODO: adapt here to not have fully random shapes (model handels this with resolution parameter)
+        side_attach = rng.integers(13) # 0 to twelve, side lengths added to middle square
+        half_length = side_attach * unit_area + unit_area / 2
         
         # Compute stats for this spatial unit
-        obs_area, sp_unit_area, sr, geom = compute_single_square_stats_ckdtree(
+        obs_area, zoom_area, sr, geom = compute_single_square_stats_ckdtree(
             center_coords,
             half_length,
             kdtree,
@@ -197,9 +197,11 @@ def run_SR_compilation_ckdtree(
         )
         
         # Store results
-        observed_areas[i] = obs_area
-        sp_unit_areas[i] = sp_unit_area
-        srs[i] = sr
+        observed_areas[i] = obs_area # basically sampling rate
+        sp_unit_areas[i] = 25000**2 # complete area/full zoom for all the features
+        zoom_areas[i] = zoom_area # the zoomed in area
+        resolutions[i] = zoom_area / 25000**2 # the resolution parameter for the model
+        srs[i] = sr # the species richness for the given input
         geometries.append(geom)
     
     # Create GeoDataFrame
@@ -207,6 +209,8 @@ def run_SR_compilation_ckdtree(
         {
             "observed_area": observed_areas,
             "sp_unit_area": sp_unit_areas,
+            "zoom_area": zoom_areas,
+            "resolution": resolutions,
             "sr": srs,
         },
         geometry=geometries,
@@ -251,13 +255,20 @@ if __name__ == "__main__":
     )
     
     # Test 2: Small-scale compilation (streaming approach)    
-    n_test_sp_units = 100000
+    n_test_sp_units = 50
+    # TODO: for my approach: define not an area range but unit area which correspons to a 1x1 array shape
     area_range = (1e4, 1e8)  # Smaller range for quick test
+    unit_area = 1e3
     
     test_gdf = run_SR_compilation_ckdtree(
         df=df,
         n_sp_units=n_test_sp_units,
-        area_range=area_range,
-        verbose=True,
+        unit_area=unit_area,
+        verbose=False,
         random_state=42,
     )
+    
+    # TODO: divide observed area by unit area to get sampling rate
+    print(test_gdf.dtypes)
+    print(test_gdf[['sp_unit_area']][:10])
+    print(test_gdf[['zoom_area']][:10])

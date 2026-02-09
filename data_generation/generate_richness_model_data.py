@@ -51,6 +51,7 @@ def initialize_generation(num_species=1000, key=None, path=PATH_ENV_COVARIATES, 
             key=key
         )
 
+    # print(env_covariates.data_vars)
     env_array = jnp.asarray(env_covariates.to_dataarray().transpose("x", "y", "variable").data)
     species_array = jnp.asarray(species_counts.transpose("x", "y", "species").data)
 
@@ -288,17 +289,17 @@ if __name__ == "__main__":
     y_sample_max = species_array.shape[1]
 
     cross_val = True
-    sr_max = 0.3
+    sr_max = 1.0
     if cross_val:
         n_folds = 6
-        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4))
+        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 23, y_sample_max / 12)) # small grid here: original /6, /4
         training_points = 30000
         test_points = 5000
         for i in range(n_folds):
             base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
             masked_checker = checkerboard == i
             # training
-            path = base_path + f'checker_training_data_rand_flat_hill_ts{tile_size}_sr{sr_max}'
+            path = base_path + f'fine_checker_training_data_rand_flat_hill_ts{tile_size}' # add: _sr{sr_max} if threshold case
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             train_mask = compute_mask(masked_checker, window_size=tile_size)
             train_indices = np.column_stack(np.where(train_mask))
@@ -309,7 +310,7 @@ if __name__ == "__main__":
                                 location_indices=train_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs, sr_max=sr_max)
             # testing
-            path = base_path + f'checker_test_data_rand_flat_hill_ts{tile_size}_sr{sr_max}'
+            path = base_path + f'fine_checker_test_data_rand_flat_hill_ts{tile_size}' # add: _sr{sr_max} if threshold case
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             test_mask = compute_mask(~masked_checker, window_size=tile_size)
             test_indices = np.column_stack(np.where(test_mask))

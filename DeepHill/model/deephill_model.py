@@ -7,9 +7,9 @@ from DeepHill.model.performance_tuner import FiLM, CalibratedHead
     
 class DeepHillModel(nn.Module):
     
-    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, *args, **kwargs):
+    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.num_labels = 3
+        self.num_labels = outputs
         self.sampling_embed = FiLM(2, enc_hidden_dim)
         self.encoder = MultipleBranchEncoder(hidden_dim=enc_hidden_dim, num_branches=10)
         self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2)

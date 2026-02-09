@@ -3,7 +3,7 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
-def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha, sr_threshold=1.0, extrapolate_only=False):
+def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha, sr_threshold=1.0, extrapolate_only=False, empirical_data=False):
     lit_model.eval()
 
     allp_flat, allt_flat = [], []
@@ -24,9 +24,13 @@ def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha
                 preds, targets, res = preds[ind], targets[ind], res[ind]
 
             # backtransform normalization
-            res_ind = ((res * 25 - 1) / 2).astype(int)
-            preds = np.exp(preds * test_stats[1][res_ind, hill_alpha] +
-                           test_stats[0][res_ind, hill_alpha]) - 1
+            if empirical_data:
+                preds = np.exp(preds * test_stats[1] +
+                            test_stats[0]) - 1
+            else:
+                res_ind = ((res * 25 - 1) / 2).astype(int)
+                preds = np.exp(preds * test_stats[1][res_ind, hill_alpha] +
+                            test_stats[0][res_ind, hill_alpha]) - 1
 
             allp_flat.extend(preds.flatten())
             allt_flat.extend(targets.flatten())

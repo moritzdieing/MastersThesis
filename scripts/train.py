@@ -30,14 +30,15 @@ if __name__ == "__main__":
         data_cfg.fine_grid
     )
     
+    fine_folder = '/fine_grid' if data_cfg.fine_grid else ''
     if train_cfg.benchmark:
-        model_folder = f'models/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+        model_folder = f'models{fine_folder}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'mlp-benchmark'
         model = BenchmarkMLP()
     else:
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
-            model_folder = f'models/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'models{fine_folder}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillWeibullModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -45,7 +46,7 @@ if __name__ == "__main__":
                 blocks=model_cfg.dec_blocks,
             )
         else:
-            model_folder = f'models/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'models{fine_folder}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,

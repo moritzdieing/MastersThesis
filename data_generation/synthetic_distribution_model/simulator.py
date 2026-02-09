@@ -21,9 +21,6 @@ def load_environmental_covariates(path=PATH_ENV_COVARIATES) -> xr.Dataset:
     with xr.open_dataset(path) as ds:
         env_covariates = ds.load()
     # Switzerland bounding box (with a small buffer)
-    lat_min, lat_max = 45.5, 48.0
-    lon_min, lon_max = 5.8, 10.6
-
     env_covariates = env_covariates.where(
         (env_covariates["y"] >= lat_min)
         & (env_covariates["y"] <= lat_max)

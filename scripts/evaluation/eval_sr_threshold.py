@@ -20,7 +20,7 @@ if __name__ == "__main__":
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     data_cfg, model_cfg, train_cfg = DataConfig(), ModelConfig(), TrainingConfig()
     sr_threshs = [0.3, 0.5,0.7,0.9,1.0]
-    hill_alpha = 0
+    hill_alpha = 2
 
     # load with test suffix such that the normalization works properly
     test_suffix = f'checker_test_data_rand_flat_hill_ts25_full_obs.h5'

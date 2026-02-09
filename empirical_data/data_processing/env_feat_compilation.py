@@ -19,6 +19,19 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 
+def compute_unit_bounds(polygon, side_length):
+    bounds = polygon.bounds
+    
+    center_x = (bounds[0] + bounds[2]) / 2
+    center_y = (bounds[1] + bounds[3]) / 2
+    
+    x_min = center_x - side_length / 2
+    x_max = center_x + side_length / 2
+    y_min = center_y - side_length / 2
+    y_max = center_y + side_length / 2
+    
+    return box(x_min, y_min, x_max, y_max)
+
 def compute_polygon_env_feature_stats(
     bounds: tuple,
     env_raster: xr.Dataset,
@@ -44,11 +57,13 @@ def compute_polygon_env_feature_stats(
     else:
         y_slice = slice(maxy, miny)
     
+    # TODO: only use variables [bio15, bio12, sfcWind, bio1, rsds_1981, bio4, pet_]
+    
     # Select spatial subset
     subset = env_raster.sel(x=slice(minx, maxx), y=y_slice)
-    
+    return np.asarray(subset[env_var_names].to_dataarray().transpose("x", "y", "variable").data)
     # Compute statistics for each variable
-    means = []
+    """means = []
     stds = []
     for var in env_var_names:
         if var in subset.data_vars:
@@ -61,7 +76,7 @@ def compute_polygon_env_feature_stats(
             means.append(np.nan)
             stds.append(np.nan)
     
-    return np.array(means + stds, dtype=np.float32)
+    return np.array(means + stds, dtype=np.float32)"""
 
 
 def compute_polygon_landcover_stats(
@@ -83,7 +98,7 @@ def compute_polygon_landcover_stats(
         Array of [frac_class0, ..., frac_classN] (proportions of each class)
     """
     minx, miny, maxx, maxy = bounds
-    
+
     # Handle y-coordinate ordering
     y_ascending = lc_raster.y.values[0] < lc_raster.y.values[-1]
     if y_ascending:
@@ -150,20 +165,27 @@ def run_environmental_features_compilation_parallel(
         lc_cols = [f"lc_frac_{i}" for i in range(num_lc_classes)]
     
     # Generate column names
-    env_feature_cols = raster_env_vars + [f"std_{v}" for v in raster_env_vars]
+    side_length_km = 25
+    env_feature_cols = raster_env_vars #+ [f"std_{v}" for v in raster_env_vars]
     
     # Pre-allocate arrays for results
     n_units = len(sp_unit_data)
-    env_feature_results = np.zeros((n_units, len(env_feature_cols)), dtype=np.float32)
+    env_feature_results = np.zeros((n_units, side_length_km, side_length_km, len(env_feature_cols)), dtype=np.float32)
     if compute_landcover:
         lc_results = np.zeros((n_units, num_lc_classes), dtype=np.float32)
     
-    # Extract bounds for all polygons
+    # Extract bounds for all polygons, before scale bounds to full 25x25km tile
+    sp_unit_data['geometry'] = sp_unit_data['geometry'].apply(lambda geom: compute_unit_bounds(geom, side_length_km * 1000))
     bounds_list = [geom.bounds for geom in sp_unit_data.geometry]
     
     def process_polygon(args):
         idx, bounds = args
         env_feature_stats = compute_polygon_env_feature_stats(bounds, env_raster, raster_env_vars)
+        
+        # Drop tile if shape is wrong
+        if env_feature_stats.shape[:2] != (25, 25):
+            return idx, None, None
+
         lc_stats = None
         if compute_landcover:
             lc_stats = compute_polygon_landcover_stats(bounds, lc_raster, num_lc_classes)
@@ -180,57 +202,101 @@ def run_environmental_features_compilation_parallel(
             miniters=max(n_units // 100, 1),
         ))
     
+    valid_indices = []
     # Collect results
     for idx, env_feature_stats, lc_stats in results:
+        if env_feature_stats is None:
+            continue
+
         env_feature_results[idx] = env_feature_stats
+        valid_indices.append(idx)
         if compute_landcover:
             lc_results[idx] = lc_stats
     
-    # Add columns to dataframe
-    for i, col in enumerate(env_feature_cols):
-        sp_unit_data[col] = env_feature_results[:, i]
-    if compute_landcover:
-        for i, col in enumerate(lc_cols):
-            sp_unit_data[col] = lc_results[:, i]
-    
-    return sp_unit_data
+    # sp_unit_data["input"] = env_feature_results
+
+    """# Add columns to dataframe
+        for i, col in enumerate(env_feature_cols):
+            sp_unit_data[col] = env_feature_results[:, i]
+        if compute_landcover:
+            for i, col in enumerate(lc_cols):
+                sp_unit_data[col] = lc_results[:, i]"""
+
+    sp_unit_data = sp_unit_data.iloc[valid_indices].reset_index(drop=True)
+    env_feature_results = env_feature_results[valid_indices]
+        
+    return sp_unit_data, env_feature_results
 
 
 if __name__ == "__main__":
-    from deepsar.data_processing.utils_eva import EVADataset
-    from deepsar.data_processing.utils_features import EnvironmentalFeatureDataset
-    from deepsar.data_processing.SR_compilation_ckdtree import run_SR_compilation_ckdtree
+    from utils_eva import EVADataset
+    from utils_features import EnvironmentalFeatureDataset
+    from SR_compilation_ckdtree import run_SR_compilation_ckdtree
+
+    lat_min, lat_max = 48.4, 51.0
+    lon_min, lon_max = 11.4, 19.4
+
+    bbox = (lat_min, lat_max, lon_min, lon_max)
     
     logging.info("Running tests for env_feat_compilation module...")
     eva_dataset = EVADataset()
-    df = eva_dataset.load_species_matrix()
+    df = eva_dataset.load_species_matrix(bbox=box(lon_min, lat_min, lon_max, lat_max))
+    env_var_names = [
+        "bio1",
+        "pet_penman_mean",
+        "sfcWind_mean",
+        "bio4",
+        "rsds_1981-2010_range_V.2.1",
+        "bio12",
+        "bio15",
+        #"elevation",
+        #"landcover",
+    ]
 
-    n_test_sp_units = 1000
-    area_range = (100**2, 8e5**2)
+    n_test_sp_units = 2000
+    unit_area = 1e3
     
     test_gdf = run_SR_compilation_ckdtree(
         df=df,
         n_sp_units=n_test_sp_units,
-        area_range=area_range,
+        unit_area=unit_area,
         verbose=True,
         random_state=42,
     )
     
+    print(test_gdf.dtypes)
+    print(test_gdf[['sp_unit_area']][:10])
     
     env_features = EnvironmentalFeatureDataset()
-    env_ds, lc_ds = env_features.load(use_cache=True)
+    env_ds, lc_ds = env_features.load(use_cache=True, bbox=box(lon_min-1, lat_min-1, lon_max+1, lat_max+1))
+    print(list(env_var_names))
 
     # Test single polygon stats
-    bounds = test_gdf.geometry.iloc[1].bounds
-    env_stats = compute_polygon_env_feature_stats(bounds, env_ds, list(env_ds.data_vars))
-
+    bounds = test_gdf.geometry.iloc[10].bounds
+    print(bounds)
+    env_stats = compute_polygon_env_feature_stats(bounds, env_ds, list(env_var_names))
+    print(list(env_ds.data_vars))
+    print(env_stats.shape)
     
     num_classes = len(eval(lc_ds["landcover"].attrs["class_mapping"]))
     lc_stats = compute_polygon_landcover_stats(bounds, lc_ds, num_classes)
     
     # Test parallel compilation
-    env_features = list(env_ds.data_vars) #+ ["landcover"]
+    env_features = list(env_var_names) #+ ["landcover"]
     logging.info("Testing parallel compilation...")
-    result_gdf = run_environmental_features_compilation_parallel(
+    result_gdf, input_feats = run_environmental_features_compilation_parallel(
         test_gdf, env_ds, lc_ds, env_features, num_workers=100
     )
+
+    print(f"X shape: {input_feats.shape}")  # (n, 25, 25, 7)
+
+    # Pro Feature-Channel checken:
+    for i in range(input_feats.shape[-1]):
+        nan_count = np.isnan(input_feats[:, :, :, i]).sum()
+        print(f"Feature {i}: {nan_count} NaN values")
+    
+    print(result_gdf.dtypes)
+    print(result_gdf[['resolution']][:10])
+    print(result_gdf[['zoom_area']][:10])
+    print(result_gdf[['observed_area']][:10])
+    print(input_feats[:10].shape)

@@ -23,8 +23,11 @@ class MetricComputer():
         mse = np.mean(residuals ** 2)
         rmse = np.sqrt(mse)
         mae = np.mean(np.abs(residuals))
-        # Probably filter zero values as MAPE explodes otherwise
-        mape = np.mean(np.abs(residuals) / (np.abs(targets) + eps)) * 100.0
+        
+        mask = targets != 0
+        masked_res = residuals[mask]
+        masked_targ = targets[mask]
+        mape = np.mean(np.abs(masked_res) / (np.abs(masked_targ) + eps)) * 100.0
         
         explained_var = 1.0 - np.var(residuals) / (np.var(targets) + eps)
 

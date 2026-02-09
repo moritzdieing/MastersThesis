@@ -6,9 +6,11 @@ class ModelConfig:
     enc_hidden_dim: int = 128
     dec_hidden_dim: int = 64
     dec_blocks: int = 2
+    outputs: int = 3
 
 @dataclass
 class DataConfig:
+    empirical_data: bool = False
     fine_grid: bool = False
     folds: int = 6
     batch_size: int = 128
@@ -25,5 +27,5 @@ class TrainingConfig:
     patience: int = 5
     epochs: int = 75
     seed: int = 42
-    benchmark: bool = True
-    weibull: bool = False
+    benchmark: bool = False
+    weibull: bool = True

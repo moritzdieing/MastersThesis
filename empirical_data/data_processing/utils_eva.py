@@ -80,7 +80,7 @@ class EVADataset:
         else:
             raise FileNotFoundError(f"Plot data not found at {plot_data_file}. Did you download/anonymise the data?")
     
-    def load_species_matrix(self, use_cache=True):
+    def load_species_matrix(self, use_cache=True, bbox=None):
         """
         Converts GeoPandas data and species dict into a single DataFrame holding presence-absence matrix.
         
@@ -99,6 +99,13 @@ class EVADataset:
             print(f"Loading preprocessed data from cache: {self.preprocessed_cache}")
             df = gpd.read_parquet(self.preprocessed_cache)
             
+            if bbox is not None:
+                original_count = len(df)
+                bbox_gdf = gpd.GeoDataFrame([1], geometry=[bbox], crs="EPSG:4326")
+                bbox_gdf = bbox_gdf.to_crs("EPSG:3035")
+                bbox_transformed = bbox_gdf.geometry.iloc[0]
+                df = df[df.geometry.intersects(bbox_transformed)]
+
             # Identify species columns (all columns except geometry and area_m2)
             species_list = [col for col in df.columns if col not in ['geometry', 'area_m2']]
             df.attrs['species_list'] = species_list

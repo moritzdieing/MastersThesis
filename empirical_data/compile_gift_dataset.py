@@ -15,11 +15,14 @@ import xarray as xr
 import logging
 import json
 import random
+from shapely.affinity import scale
+from shapely.geometry import box
+from shapely import wkt
 
-from deepsar.data_processing.utils_gift import GIFTDataset
-from deepsar.data_processing.utils_features import EnvironmentalFeatureDataset
-from deepsar.data_processing.env_feat_compilation import run_environmental_features_compilation_parallel
-from deepsar.utils import get_git_hash
+from data_processing.utils_gift import GIFTDataset
+from data_processing.utils_features import EnvironmentalFeatureDataset
+from data_processing.env_feat_compilation import run_environmental_features_compilation_parallel
+# from empirical_data.utils import get_git_hash
 
 # Initialize logging
 logging.basicConfig(
@@ -38,8 +41,8 @@ CONFIG = {
         "rsds_1981-2010_range_V.2.1",
         "bio12",
         "bio15",
-        "elevation",
-        "landcover",
+        #"elevation",
+        #"landcover", TODO: maybe try to use these features later aswell
     ],
     "random_state": 2,
     "verbose": True,
@@ -97,11 +100,24 @@ def save_compiled_data(df: gpd.GeoDataFrame, output_path: Path) -> None:
     
     logging.info(f"Saved dataset summary to {summary_path}")
 
+def compute_unit_bounds(polygon, side_length):
+    bounds = polygon.bounds
+    
+    center_x = (bounds[0] + bounds[2]) / 2
+    center_y = (bounds[1] + bounds[3]) / 2
+    
+    x_min = center_x - side_length / 2
+    x_max = center_x + side_length / 2
+    y_min = center_y - side_length / 2
+    y_max = center_y + side_length / 2
+    
+    return box(x_min, y_min, x_max, y_max)
+
 if __name__ == "__main__":
     # Setup output directory with git hash
-    sha = get_git_hash(fallback="unknown_commit")
+    # sha = get_git_hash(fallback="unknown_commit")
     
-    output_dir = CONFIG["output_base_dir"] / sha
+    output_dir = CONFIG["output_base_dir"] / "hash"
     output_dir.mkdir(parents=True, exist_ok=True)
     
     # Load GIFT data (species matrix format)
@@ -109,7 +125,8 @@ if __name__ == "__main__":
     df = GIFTDataset().load_species_matrix()
     # Filter valid plots
     # Keep plots larger than 2000m x 2000m
-    df = df[df.area_m2 > 2e3**2]  
+    df = df[(df.area_m2 >= 1e3**2) & (df.area_m2 <= 25000**2)]
+    #vdf = df[(df.area_m2 >= 1e3**2)] 
     logging.info(f"Loaded {len(df):,} plots")
     
     # Calculate species richness
@@ -125,18 +142,36 @@ if __name__ == "__main__":
     
     # Rename area column
     df.rename(columns={"area_m2": "observed_area"}, inplace=True)
-    df["sp_unit_area"] = df["observed_area"]
-
+    side_length = 25000
+    df["sp_unit_area"] = side_length**2
+    
+    # test
+    print(df.geometry.iloc[0].bounds)
+    bounds = df.geometry.iloc[0].bounds
+    print((bounds[3] -bounds[1]) * (bounds[2] - bounds[0]))
+    print(df.observed_area.iloc[0])
+    print(df.columns)
+    # test end
+    
+    # this sets the bounding box to 25x25km --> later on zoom in
+    df['geometry'] = df['geometry'].apply(lambda geom: compute_unit_bounds(geom, side_length))
+    
+    # test
+    print(df.geometry.iloc[0].bounds)
+    bounds = df.geometry.iloc[0].bounds
+    print((bounds[3] -bounds[1]) * (bounds[2] - bounds[0]))
+    # test end
+    
     # Extract environmental features
     logging.info("Extracting environmental features...")
-    df = run_environmental_features_compilation_parallel(
+    """df = run_environmental_features_compilation_parallel(
         df, chelsa_dem_ds, lc_ds, 
         CONFIG["env_vars"], 
         num_workers=CONFIG["num_workers"], 
         verbose=CONFIG["verbose"]
-    )
+    )"""
     
     # Save compiled data
-    save_compiled_data(df, output_dir)
+    # save_compiled_data(df, output_dir)
     
-    logging.info(f"Compilation complete! Data saved at {output_dir}")
+    # logging.info(f"Compilation complete! Data saved at {output_dir}")

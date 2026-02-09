@@ -5,7 +5,7 @@ import geopandas as gpd
 from tqdm import tqdm
 
 # Default base paths
-GIFT_DATA_DIR = Path(__file__).parent / "../../data/processed/GIFT/anonymised/"
+GIFT_DATA_DIR = Path("empirical_data/GIFT/")
 
 class GIFTDataset:
     """

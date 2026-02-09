@@ -30,7 +30,11 @@ class DeepHillLightningModule(pl.LightningModule):
 
     def training_step(self, batch, batch_idx):
         x, sr, res, y = batch
+
+        #print(f"Input - min: {x.min():.4f}, max: {x.max():.4f}, has NaN: {torch.isnan(x).any()}")
+        #print(f"Label - min: {y.min():.4f}, max: {y.max():.4f}, has NaN: {torch.isnan(y).any()}")
         preds = self(x, sr, res)
+        #print(f"Pred - min: {preds.min():.4f}, max: {preds.max():.4f}, has NaN: {torch.isnan(preds).any()}")
         loss = self.criterion(preds, y)
 
         self.log(

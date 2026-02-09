@@ -54,6 +54,7 @@ def load_predictions(hill_alpha=0):
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
                     blocks=model_cfg.dec_blocks
                 )
+        model_folder = f'fine_grid/{model_folder}' if data_cfg.fine_grid else model_folder
         best_model_path = f'results/models/{model_folder}/fold_{fold}/{filename}.ckpt'
         lit_model = DeepHillLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,

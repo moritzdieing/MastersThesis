@@ -22,6 +22,8 @@ import json
 import random
 import os
 import multiprocessing as mp
+from shapely.geometry import box
+import h5py
 
 from data_processing.utils_eva import EVADataset
 from data_processing.spatial_folds import assign_checkerboard_folds
@@ -44,7 +46,7 @@ _OUTPUT_PATH = None
 
 CONFIG = {
     "output_file_path": 
-        Path(f"data/processed/training_samples/sbcv")
+        Path(f"data/empirical_data/sbcv")
     ,
     "env_vars": [
         "bio1",
@@ -54,12 +56,13 @@ CONFIG = {
         "rsds_1981-2010_range_V.2.1",
         "bio12",
         "bio15",
-        "elevation",
-        "landcover",
+        #"elevation",
+        #"landcover",
     ],
     "spunit_area_range_test": (2e3**2, 1e6**2),  # in m2
     "spunit_area_range_train": (2e3**2, 1e6**2),  # in m2
-    "random_state": 2,
+    "unit_area_dl": 1e3,
+    "random_state": 42,
     "verbose": True,
     "num_workers": 100,  # number of parallel workers for env feature compilation
     "n_splits": 6, # number of spatial folds, should be >=3
@@ -88,14 +91,15 @@ def run_sp_unit_compilation(
     assert (sp_unit_data.sr > 0).all(), "Found spatial units with zero species richness"
     
     # Step 3: Extract environmental features
-    sp_unit_data = run_environmental_features_compilation_parallel(
+    sp_unit_data, input_feats = run_environmental_features_compilation_parallel(
         sp_unit_data, env_raster, lc_raster, env_var_names, num_workers=CONFIG["num_workers"], verbose=verbose
     )
     
-    return sp_unit_data
+    return sp_unit_data, input_feats
 
 def save_compiled_data(
     sp_unit_data: gpd.GeoDataFrame,
+    input_feats,
     output_path: Path,
     filename: str,
 ) -> None:
@@ -110,6 +114,17 @@ def save_compiled_data(
         compression='zstd',
         index=False,
     )
+
+    h5_path = output_path / f"{filename}_features.h5"
+    logging.info(f"Saving input features to {h5_path} (shape: {input_feats.shape})")
+    with h5py.File(h5_path, 'w') as f:
+        f.create_dataset(
+            'input_feats',
+            data=input_feats,
+            compression='gzip',
+            compression_opts=4,  # Compression level 0-9
+            chunks=True,  # Enable chunking for better I/O
+        )
     
     # Also save a lightweight summary
     summary_path = output_path / f"{filename}_summary.json"
@@ -157,9 +172,10 @@ def process_fold(fold_id: int) -> int:
     val_df = df[df["spatial_split"] == val_fold_id]
     train_df = df[(df["spatial_split"] != test_fold_id) & (df["spatial_split"] != val_fold_id)]
     
-    train_df = train_df.sample(n=2000, random_state=fold_id)
-    val_df = val_df.sample(n=1000, random_state=fold_id)
-    test_df = test_df.sample(n=1000, random_state=fold_id)
+    # only for testing
+    """train_df = train_df.sample(n=50000, random_state=fold_id)
+    val_df = val_df.sample(n=10000, random_state=fold_id)
+    test_df = test_df.sample(n=10000, random_state=fold_id)"""
 
     logger.info(
         f"Fold {fold_id}: Train plots: {len(train_df):,}, "
@@ -168,41 +184,37 @@ def process_fold(fold_id: int) -> int:
     print(train_df.dtypes) 
 
     logger.info(f"Generating training samples for Fold {fold_id}...")
-    train_data = run_sp_unit_compilation(
+    train_data, train_feats = run_sp_unit_compilation(
         train_df,
         env_ds,
         lc_ds,
         n_sp_units=int(CONFIG["ratio_samples_plots"] * len(train_df)),
-        area_range=CONFIG["spunit_area_range_train"],
+        area_range=CONFIG["unit_area_dl"],
         env_var_names=CONFIG["env_vars"],
     )
-    
-    print(train_data)
-    
-    return
-    save_compiled_data(train_data, output_path, f"fold_{fold_id}_train")
+    save_compiled_data(train_data, train_feats, output_path, f"fold_{fold_id}_train")
 
     logger.info(f"Generating validation samples for Fold {fold_id}...")
-    val_data = run_sp_unit_compilation(
+    val_data, val_feats = run_sp_unit_compilation(
         val_df,
         env_ds,
         lc_ds,
         n_sp_units=int(CONFIG["ratio_samples_plots"] * len(val_df)),
-        area_range=CONFIG["spunit_area_range_train"],
+        area_range=CONFIG["unit_area_dl"],
         env_var_names=CONFIG["env_vars"],
     )
-    save_compiled_data(val_data, output_path, f"fold_{fold_id}_val")
+    save_compiled_data(val_data, val_feats, output_path, f"fold_{fold_id}_val")
 
     logger.info(f"Generating test samples for Fold {fold_id}...")
-    test_data = run_sp_unit_compilation(
+    test_data, test_feats = run_sp_unit_compilation(
         test_df,
         env_ds,
         lc_ds,
         n_sp_units=int(CONFIG["ratio_samples_plots"] * len(test_df)),
-        area_range=CONFIG["spunit_area_range_test"],
+        area_range=CONFIG["unit_area_dl"],
         env_var_names=CONFIG["env_vars"],
     )
-    save_compiled_data(test_data, output_path, f"fold_{fold_id}_test")
+    save_compiled_data(test_data, test_feats, output_path, f"fold_{fold_id}_test")
 
     logger.info(f"Completed Fold {fold_id}.")
     return fold_id
@@ -214,12 +226,16 @@ if __name__ == "__main__":
     
     # Set up output directory with git hash
     # sha = get_git_hash()
-    output_file_path = CONFIG["output_file_path"] / 'test' #sha
+    output_file_path = CONFIG["output_file_path"] #sha
     output_file_path.mkdir(parents=True, exist_ok=True)
+
+    # use czech bounding box (many plots)
+    lat_min, lat_max = 48.4, 51.0
+    lon_min, lon_max = 11.4, 19.4
     
     # Load EVA data (species matrix format)
     logging.info("Loading EVA data...")
-    df = EVADataset().load_species_matrix()
+    df = EVADataset().load_species_matrix(bbox=box(lon_min, lat_min, lon_max, lat_max))
     logging.info(f"Loaded {len(df):,} plots")
     
     # Assign spatial folds
@@ -233,7 +249,7 @@ if __name__ == "__main__":
     # Load environmental rasters
     logging.info("Loading environmental rasters...")
     env_features = EnvironmentalFeatureDataset()
-    chelsa_dem_ds, lc_ds = env_features.load(use_cache=True)
+    chelsa_dem_ds, lc_ds = env_features.load(use_cache=True, bbox=box(lon_min-1, lat_min-1, lon_max+1, lat_max+1))
     
     _EVA_DF = df
     _ENV_DS = chelsa_dem_ds
@@ -242,13 +258,13 @@ if __name__ == "__main__":
     
     process_fold(0)
 
-    """ctx = mp.get_context("fork")
+    ctx = mp.get_context("fork")
     n_workers = min(CONFIG["n_splits"], os.cpu_count() or 1)
     logging.info(f"Processing folds in parallel with {n_workers} workers...")
     with ctx.Pool(processes=n_workers) as pool:
         for _ in pool.imap_unordered(process_fold, range(CONFIG["n_splits"])):
-            pass"""
+            pass
 
     with open(output_file_path / "config_used.json", 'w') as f:
         json.dump({k: str(v) if isinstance(v, Path) else v for k, v in CONFIG.items()}, f, indent=2)
-    logging.info("Done!")
+    logging.info("\nDone!")
