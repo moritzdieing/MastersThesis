@@ -1,5 +1,7 @@
 
 import torch
+import geopandas as gpd
+import pandas as pd
 
 from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
 from DeepHill.data.empirical_preproc import create_crossval_loaders
@@ -11,7 +13,7 @@ from DeepHill.evaluation.evaluate_model import evaluate_single_model
 
 from scripts.utils import get_folder_path
 
-def load_predictions(hill_alpha=0):
+def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, add_to_metadata=False, evaluate=False):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
     
@@ -27,17 +29,24 @@ def load_predictions(hill_alpha=0):
     # have this currently
     train_cfg.outputs = 1
 
+    if data_location is not None:
+        data_cfg.data_location = data_location
     _, _, test_loaders, test_stats = create_crossval_loaders(
         data_cfg.folds, 
-        data_cfg.batch_size
+        data_cfg.batch_size,
+        data_cfg.data_location,
+        weibull=train_cfg.weibull,
+        overwrite_location=overwrite_location
     )
     
     predictions, targets = [], []
+    spatial_predictions = []
+
     for fold in range(data_cfg.folds):
         if train_cfg.benchmark:
             model_folder = f'benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             filename = 'mlp-benchmark'
-            model = BenchmarkMLP()
+            model = BenchmarkMLP(outputs=train_cfg.outputs)
         else:
             filename = 'deep-hill-best-model'
             if train_cfg.weibull:
@@ -47,7 +56,9 @@ def load_predictions(hill_alpha=0):
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
                     blocks=model_cfg.dec_blocks,
-                    outputs=train_cfg.outputs
+                    outputs=train_cfg.outputs,
+                    shift_scale=False, # TODO: ALSO CHANGE BACK 
+                    evaluate=evaluate
                 )
             else:
                 model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
@@ -58,8 +69,7 @@ def load_predictions(hill_alpha=0):
                     blocks=model_cfg.dec_blocks,
                     outputs=train_cfg.outputs
                 )
-        model_folder = f'fine_grid/{model_folder}' if data_cfg.fine_grid else model_folder
-        best_model_path = f'results/emp_models/{model_folder}/fold_{fold}/{filename}.ckpt'
+        best_model_path = f'results/emp_models/v2/{data_cfg.data_location}/{model_folder}/fold_{fold}/{filename}.ckpt'
         lit_model = DeepHillLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,
             model=model,
@@ -68,6 +78,23 @@ def load_predictions(hill_alpha=0):
         p, t = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], hill_alpha, empirical_data=data_cfg.empirical_data)
         predictions.append(p)
         targets.append(t)
-    # only in this case to make sure it is always in the emp folder
-    model_folder = f'emp_models/{model_folder}'
-    return predictions, targets, model_folder
+
+        if add_to_metadata:
+            metadata_path = f'data/empirical_data/{overwrite_location}/fold_{fold}_test.parquet'
+            metadata = gpd.read_parquet(metadata_path)
+
+            metadata["pred_sr"] = p
+            metadata["target_sr"] = t
+            metadata["fold"] = fold
+            spatial_predictions.append(metadata)
+
+    if add_to_metadata:
+        spatial_predictions = gpd.GeoDataFrame(
+            pd.concat(spatial_predictions, ignore_index=True),
+            geometry="geometry"
+        )
+        return predictions, targets, spatial_predictions
+    else:
+        # only in this case to make sure it is always in the emp folder
+        model_folder = f'emp_models/v2/{data_cfg.data_location}/{model_folder}'
+        return predictions, targets, model_folder

@@ -12,6 +12,7 @@ def main():
     model_cfg = ModelConfig()
     train_cfg = TrainingConfig()
     
+    data_cfg.sr_grid = False
     train_loaders, val_loaders, test_loaders, test_stats = create_crossval_loaders(
         data_cfg.folds, 
         data_cfg.batch_size, 
@@ -20,7 +21,7 @@ def main():
         data_cfg.threshold_loading, 
         data_cfg.sr_threshold, 
         data_cfg.full_observations,
-        data_cfg.fine_grid
+        data_cfg.sr_grid
     )
     model = DeepHillModel(
         in_channels=model_cfg.in_channels,

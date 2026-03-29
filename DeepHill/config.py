@@ -11,7 +11,7 @@ class ModelConfig:
 @dataclass
 class DataConfig:
     empirical_data: bool = False
-    fine_grid: bool = False
+    sr_grid: bool = True
     folds: int = 6
     batch_size: int = 128
     vary_resolution: bool = True
@@ -19,6 +19,7 @@ class DataConfig:
     dataset_size: tuple = (30000, 5000)
     threshold_loading: bool = False
     sr_threshold: float = 1.0
+    data_location: str = 'canada'
     
 @dataclass
 class TrainingConfig:
@@ -27,5 +28,5 @@ class TrainingConfig:
     patience: int = 5
     epochs: int = 75
     seed: int = 42
-    benchmark: bool = False
-    weibull: bool = True
+    benchmark: bool = True
+    weibull: bool = False

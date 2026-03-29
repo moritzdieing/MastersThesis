@@ -131,6 +131,7 @@ def run_environmental_features_compilation_parallel(
     env_var_names: list,
     num_workers: int = 4,
     verbose: bool = True,
+    test_grid: bool = False
 ) -> gpd.GeoDataFrame:
     """
     Compute environmental feature statistics for each spatial unit using parallel processing.
@@ -175,8 +176,8 @@ def run_environmental_features_compilation_parallel(
         lc_results = np.zeros((n_units, num_lc_classes), dtype=np.float32)
     
     # Extract bounds for all polygons, before scale bounds to full 25x25km tile
-    sp_unit_data['geometry'] = sp_unit_data['geometry'].apply(lambda geom: compute_unit_bounds(geom, side_length_km * 1000))
-    bounds_list = [geom.bounds for geom in sp_unit_data.geometry]
+    sp_unit_data['geometry_full'] = sp_unit_data['geometry'].apply(lambda geom: compute_unit_bounds(geom, side_length_km * 1000))
+    bounds_list = [geom.bounds for geom in sp_unit_data.geometry_full]
     
     def process_polygon(args):
         idx, bounds = args
@@ -212,35 +213,53 @@ def run_environmental_features_compilation_parallel(
         valid_indices.append(idx)
         if compute_landcover:
             lc_results[idx] = lc_stats
-    
-    # sp_unit_data["input"] = env_feature_results
 
-    """# Add columns to dataframe
-        for i, col in enumerate(env_feature_cols):
-            sp_unit_data[col] = env_feature_results[:, i]
-        if compute_landcover:
-            for i, col in enumerate(lc_cols):
-                sp_unit_data[col] = lc_results[:, i]"""
 
     sp_unit_data = sp_unit_data.iloc[valid_indices].reset_index(drop=True)
     env_feature_results = env_feature_results[valid_indices]
-        
+
+    # for test grid: impute for better plots, drop if center is too much ocean
+    if test_grid:
+        center_size = 25
+        half = center_size // 2
+        center = env_feature_results[:, 12-half:12+half+1, 12-half:12+half+1, :]
+        channel_all_nan = np.isnan(center).all(axis=(1, 2))  # (N, 7)
+        center_mask = ~channel_all_nan.any(axis=1)
+
+        sp_unit_data = sp_unit_data.iloc[center_mask].reset_index(drop=True)
+        env_feature_results = env_feature_results[center_mask]
+
+        # just now for generating plots --> might change such that only if center in not full water 
+        valid_mask = ~sp_unit_data['sr'].isna().values
+        for i in range(env_feature_results.shape[3]):  # channels
+            mean_val = np.nanmean(env_feature_results[..., i])
+            env_feature_results[..., i] = np.nan_to_num(
+                env_feature_results[..., i],
+                nan=mean_val
+            )
+    else:
+        valid_mask = ~np.isnan(env_feature_results).any(axis=(1, 2, 3)) & ~sp_unit_data['sr'].isna().values
+        env_feature_results = env_feature_results[valid_mask]
+        sp_unit_data = sp_unit_data.iloc[valid_mask].reset_index(drop=True)    
+    
     return sp_unit_data, env_feature_results
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":    
     from utils_eva import EVADataset
     from utils_features import EnvironmentalFeatureDataset
     from SR_compilation_ckdtree import run_SR_compilation_ckdtree
+    from utils_canada import CANADADataset
 
-    lat_min, lat_max = 48.4, 51.0
-    lon_min, lon_max = 11.4, 19.4
+    lat_min, lat_max = 45.5, 48.0
+    lon_min, lon_max = 5.8, 10.6
 
     bbox = (lat_min, lat_max, lon_min, lon_max)
     
     logging.info("Running tests for env_feat_compilation module...")
     eva_dataset = EVADataset()
     df = eva_dataset.load_species_matrix(bbox=box(lon_min, lat_min, lon_max, lat_max))
+    #df = CANADADataset().read_species_data()
     env_var_names = [
         "bio1",
         "pet_penman_mean",
@@ -258,7 +277,7 @@ if __name__ == "__main__":
     
     test_gdf = run_SR_compilation_ckdtree(
         df=df,
-        n_sp_units=n_test_sp_units,
+        n_sp_units=len(df),
         unit_area=unit_area,
         verbose=True,
         random_state=42,
@@ -266,10 +285,13 @@ if __name__ == "__main__":
     
     print(test_gdf.dtypes)
     print(test_gdf[['sp_unit_area']][:10])
+    print(test_gdf[['geometry']][:10])
     
-    env_features = EnvironmentalFeatureDataset()
+    env_features = EnvironmentalFeatureDataset(canada=False)
     env_ds, lc_ds = env_features.load(use_cache=True, bbox=box(lon_min-1, lat_min-1, lon_max+1, lat_max+1))
+    #env_ds, lc_ds = env_features.load(use_cache=True)
     print(list(env_var_names))
+    print(env_ds)
 
     # Test single polygon stats
     bounds = test_gdf.geometry.iloc[10].bounds
@@ -298,5 +320,6 @@ if __name__ == "__main__":
     print(result_gdf.dtypes)
     print(result_gdf[['resolution']][:10])
     print(result_gdf[['zoom_area']][:10])
-    print(result_gdf[['observed_area']][:10])
+    print(result_gdf[['observed_area']][:100])
+    print(np.isnan(result_gdf[['sr']]).sum())
     print(input_feats[:10].shape)

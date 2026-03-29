@@ -31,7 +31,8 @@ class EnvironmentalFeatureDataset():
                  chelsa_path=CHELSA_PATH, 
                  dem_path=DEM_PATH, 
                  lc_path=LC_PATH, 
-                 cache_dir=CACHE_DIR):
+                 cache_dir=CACHE_DIR,
+                 canada=False):
         self.chelsa_path = Path(chelsa_path)
         self.dem_path = Path(dem_path)
         self.lc_path = Path(lc_path)
@@ -39,10 +40,12 @@ class EnvironmentalFeatureDataset():
         
         # Individual cache paths for each dataset
         self.chelsa_cache = self.cache_dir / 'chelsa_cache.nc'
+        if canada:
+            self.chelsa_cache = self.cache_dir/ 'chelsa_canada.nc'
         self.dem_cache = self.cache_dir / 'dem_cache.nc'
         self.lc_cache = self.cache_dir / 'landcover_cache.nc'        
 
-    def load(self, use_cache=True, bbox=None):
+    def load(self, use_cache=True, bbox=None, epsg="EPSG:3035"):
         """
         Loads and combines environmental raster data into a single xarray Dataset.
         
@@ -69,15 +72,15 @@ class EnvironmentalFeatureDataset():
         ref_da = dem_ds['elevation']
                 
         # Load other datasets cropped to DEM extent
-        chelsa_ds = self._load_chelsa(ref_da, use_cache, bbox)
+        chelsa_ds = self._load_chelsa(ref_da, epsg, use_cache, bbox)
         lc_ds = self._load_landcover(ref_da, use_cache)
                 
         # we do not merge lc_ds here as it is np.int16
         chelsa_dem_ds = xr.merge([dem_ds, chelsa_ds])
         
-        return chelsa_dem_ds, lc_ds
+        return chelsa_ds, lc_ds # I don't use elevation hence I don't return chelsa_dem_ds
     
-    def _load_chelsa(self, ref_da, use_cache=True, bbox=None):
+    def _load_chelsa(self, ref_da, epsg, use_cache=True, bbox=None):
         """Load CHELSA bioclimatic variables and reproject to target CRS.
         
         Args:
@@ -90,27 +93,23 @@ class EnvironmentalFeatureDataset():
         # Check cache
         if use_cache and self.chelsa_cache.is_file():
             print(f"Loading CHELSA from cache: {self.chelsa_cache}")
-            ds = xr.open_dataset(self.chelsa_cache, engine="h5netcdf")
-            if ds.rio.bounds() == ref_da.rio.bounds():
-                
-                if bbox is not None:
-                    bbox_gdf = gpd.GeoDataFrame([1], geometry=[bbox], crs="EPSG:4326")
-                    bbox_gdf = bbox_gdf.to_crs("EPSG:3035")
-                    bbox_transformed = bbox_gdf.geometry.iloc[0]
+            ds = xr.open_dataset(self.chelsa_cache, engine="h5netcdf")                
+            if bbox is not None:
+                bbox_gdf = gpd.GeoDataFrame([1], geometry=[bbox], crs="EPSG:4326")
+                bbox_gdf = bbox_gdf.to_crs(epsg)
+                bbox_transformed = bbox_gdf.geometry.iloc[0]
 
-                    minx, miny, maxx, maxy = bbox_transformed.bounds
-                    ds = ds.where(
-                        (ds["x"] >= minx)
-                        & (ds["x"] <= maxx)
-                        & (ds["y"] >= miny)
-                        & (ds["y"] <= maxy),
-                        drop=True,
-                    )
+                minx, miny, maxx, maxy = bbox_transformed.bounds
+                ds = ds.where(
+                    (ds["x"] >= minx)
+                    & (ds["x"] <= maxx)
+                    & (ds["y"] >= miny)
+                    & (ds["y"] <= maxy),
+                    drop=True,
+                )
 
-                print(f'HERE: {np.asarray(ds.to_dataarray().transpose("x", "y", "variable").data).shape}')
-                return ds
-            else:
-                print("Cache does not match reference grid, recompiling.")
+            print(f'HERE: {np.asarray(ds.to_dataarray().transpose("x", "y", "variable").data).shape}')
+            return ds
         
         data_arrays = []
         for tiff_path in tqdm(sorted(self.chelsa_path.glob("*.tif")), desc="Loading CHELSA variables"):
@@ -277,5 +276,8 @@ class EnvironmentalFeatureDataset():
 
 
 if __name__ == "__main__":
-    features = EnvironmentalFeatureDataset()
+    features = EnvironmentalFeatureDataset(canada=True)
     env_features_ds, lc_ds = features.load(use_cache=True)
+    print(env_features_ds.head())
+    print("Dataset X range:", float(env_features_ds.x.min()), "to", float(env_features_ds.x.max()))
+    print("Dataset Y range:", float(env_features_ds.y.min()), "to", float(env_features_ds.y.max()))

@@ -4,14 +4,14 @@ import torch.nn as nn
 
 class BenchmarkMLP(nn.Module):
     
-    def __init__(self, input_dim=16, hidden_dim=64):
+    def __init__(self, input_dim=16, hidden_dim=64, outputs=3):
         super().__init__()
         self.mlp = nn.Sequential(
             nn.Linear(input_dim, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, hidden_dim),
             nn.ReLU(),
-            nn.Linear(hidden_dim, 3)
+            nn.Linear(hidden_dim, outputs)
         )
         
     def forward(self, x, sr, res):

@@ -18,6 +18,9 @@ PATH_ENV_COVARIATES = "../../data/CHELSA/CHELSA_EU.nc"
 def load_environmental_covariates(path=PATH_ENV_COVARIATES) -> xr.Dataset:
     """Load the environmental covariates shipped with the repository."""
 
+    lat_min, lat_max = 45.5, 48.0
+    lon_min, lon_max = 5.8, 10.6
+
     with xr.open_dataset(path) as ds:
         env_covariates = ds.load()
     # Switzerland bounding box (with a small buffer)

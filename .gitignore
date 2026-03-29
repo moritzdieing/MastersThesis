@@ -13,6 +13,7 @@ stdout/
 *.nc
 *.parquet
 .DS_Store
+*.gpkg
 
 # Python-generated files
 __pycache__/

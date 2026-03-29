@@ -8,7 +8,7 @@ from DeepHill.model.performance_tuner import FiLM, CalibratedHead
 
 class DeepHillWeibullModel(nn.Module):
 
-    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, evaluate=False, shift_scale=True, *args, **kwargs):
+    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, evaluate=False, shift_scale=False, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.num_labels = outputs
         self.evaluate = evaluate
@@ -26,24 +26,21 @@ class DeepHillWeibullModel(nn.Module):
         x = gamma * x + beta
         x = self.decoder(x)
 
+        # SET THIS FOR EMP. DATA (here we use area for sampling rate) [then don't take asymp but value]
         if self.shift_scale:
-            eps = 1e-6
-            sampling_rate = -torch.log1p(-sampling_rate + eps)
+            sampling_rate = torch.sqrt(sampling_rate)
         outs = []
         for idx in range(self.num_labels):
             b, c, d, e = self._extract_b_c_d_e(self.calibration[idx](x[:, idx:idx+1]))
             if self.evaluate:
                 outs.append(c) # asymptotic performance (sr towards inf)
             else:
-                x = self._weibull_4p(sampling_rate.unsqueeze(1), b, c, d, e)
-                outs.append(x)
+                y_hat = self._weibull_4p(sampling_rate.unsqueeze(1), b, c, d, e)
+                outs.append(y_hat)
         y = torch.cat(outs, dim=1)
         return y
     
     def _weibull_4p(self, x, b, c, d, e):
-        """
-        4-parameter Weibull function: f(x) = c + (d - c) * exp(-exp(b * (ln(x) - ln(e))))
-        """
         log_x = torch.log(torch.clamp(x, min=1e-8))
         log_e = torch.log(torch.clamp(e, min=1e-8))
         # Clamp the inner exponential to prevent overflow

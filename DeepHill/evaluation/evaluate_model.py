@@ -25,8 +25,7 @@ def evaluate_single_model(lit_model, device, test_loader, test_stats, hill_alpha
 
             # backtransform normalization
             if empirical_data:
-                preds = np.exp(preds * test_stats[1] +
-                            test_stats[0]) - 1
+                preds = np.exp(preds * test_stats[1] + test_stats[0]) - 1
             else:
                 res_ind = ((res * 25 - 1) / 2).astype(int)
                 preds = np.exp(preds * test_stats[1][res_ind, hill_alpha] +

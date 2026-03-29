@@ -8,7 +8,7 @@ if __name__ == "__main__":
     hill_alpha = 0
     predictions, targets, model_folder = load_predictions(hill_alpha)
         
-    scatter_plotter = ScatterPlotter(predictions, targets, model_folder, data_cfg.folds, hill_alpha)
+    scatter_plotter = ScatterPlotter(predictions, targets, model_folder, data_cfg.folds, hill_alpha, log_scale=True)
     for fold in range(data_cfg.folds):
         scatter_plotter.store_per_fold_scatter(fold)
     scatter_plotter.store_complete_scatter()

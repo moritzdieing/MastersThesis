@@ -64,7 +64,8 @@ class MultipleBranchEncoder(nn.Module):
       [EncoderBranch(base_channels=int(hidden_dim/8)) for _ in range(num_branches)]
     )
     embed_dim = 16
-    self.scale_emb = ScaleEncoding(embed_dim=embed_dim)
+    #self.scale_emb = ScaleEncoding(embed_dim=embed_dim)
+    self.scale_emb = nn.Linear(1, embed_dim)
     self.weight_comp = BranchWeightComputer(embed_dim=embed_dim, num_branches=num_branches)
 
   def forward(self, x, resolution):
@@ -76,6 +77,6 @@ class MultipleBranchEncoder(nn.Module):
     stacked = torch.stack(branches, dim=1) # (batch, branches, c)
 
     stacked = F.layer_norm(stacked, stacked.shape[-1:])
-    scale_embedding = self.scale_emb(resolution)
+    scale_embedding = self.scale_emb(resolution.unsqueeze(-1))
     weights = self.weight_comp(scale_embedding)
     return (stacked * weights).sum(dim=1)

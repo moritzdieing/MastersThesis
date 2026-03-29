@@ -17,6 +17,17 @@ from scipy.spatial import cKDTree
 from data_processing.utils_eva import EVADataset
 
 
+def generate_grid_centers(bounds, side_length):
+    minx, miny, maxx, maxy = bounds
+    
+    xs = np.arange(minx+side_length-1e3 + side_length/2, maxx-side_length+1e3, side_length)
+    ys = np.arange(miny+side_length-1e3 + side_length/2, maxy-side_length+1e3, side_length)
+    
+    xv, yv = np.meshgrid(xs, ys)
+    
+    centers = np.column_stack([xv.ravel(), yv.ravel()])
+    return centers
+
 def compute_single_square_stats_ckdtree(
     center_coords: np.ndarray,
     half_length: float,
@@ -120,6 +131,85 @@ def compute_single_square_stats_ckdtree(
     
     return observed_area, sp_unit_area, sr, geom
 
+def run_SR_compilation_ckdtree_grid(
+    df: gpd.GeoDataFrame,
+    unit_area: int,
+    centers,
+    verbose: bool = True,
+    side_attach: int = 2, # gen 5x5km samples
+    random_state: int = 42,
+) -> gpd.GeoDataFrame:
+    minx, miny, maxx, maxy = df.total_bounds
+    coords = np.column_stack((df.geometry.x, df.geometry.y))
+    obs_areas = df['area_m2'].values
+    species_list = df.attrs['species_list']
+    species_matrix = df[species_list].values
+
+    logging.info("Building cKDTree for spatial queries...")
+    kdtree = cKDTree(coords)
+    
+    # Initialize random generator
+    rng = np.random.default_rng(random_state)
+    
+    half_length = side_attach * unit_area + unit_area / 2
+    side_length = 2 * half_length
+    n_sp_units = len(centers)
+    
+    # Pre-allocate result arrays
+    observed_areas = np.empty(n_sp_units, dtype=np.float64)
+    sp_unit_areas = np.empty(n_sp_units, dtype=np.float64)
+    zoom_areas = np.empty(n_sp_units, dtype=np.float64)
+    resolutions = np.empty(n_sp_units, dtype=np.float64)
+    srs = np.empty(n_sp_units, dtype=np.int32)
+    geometries = []
+    
+    logging.info(f"Generating {n_sp_units} spatial units...")
+    for i, center_coords in enumerate(tqdm(centers)):
+
+        obs_area, zoom_area, sr, geom = compute_single_square_stats_ckdtree(
+            center_coords,
+            half_length,
+            kdtree,
+            coords,
+            obs_areas,
+            species_matrix,
+            rng,
+        )
+
+        observed_areas[i] = obs_area
+        sp_unit_areas[i] = 25000**2
+        zoom_areas[i] = zoom_area
+        resolutions[i] = zoom_area / 25000**2
+        srs[i] = sr
+        geometries.append(geom)
+    
+        # Create GeoDataFrame
+    gdf = gpd.GeoDataFrame(
+        {
+            "observed_area": sp_unit_areas, # this is done to have sampling rate == 1 for the heatmap
+            "sp_unit_area": sp_unit_areas,
+            "zoom_area": zoom_areas,
+            "resolution": resolutions,
+            "sr": srs,
+        },
+        geometry=geometries,
+    )
+
+    initial_count = len(gdf)
+
+    # Squares with sr == 0
+    filtered_squares = gdf[gdf.sr == 0]
+    filtered_count = len(filtered_squares)
+
+    if filtered_count > 0:
+        logging.info(f"Filtered out {filtered_count} spatial units with SR=0")
+        # Inspect the actual values
+        print("Filtered squares (SR=0):")
+        print(filtered_squares[["sr", "geometry"]].head(20))  # show up to 20 for quick look
+
+    # Keep only squares with SR > 0, TODO: allow all squares for heatmap generation
+    logging.info(f"Generated {len(gdf)} spatial units with SR > 0")
+    return gdf
 
 def run_SR_compilation_ckdtree(
     df: gpd.GeoDataFrame,
@@ -183,6 +273,9 @@ def run_SR_compilation_ckdtree(
         # Sample area from log-uniform distribution
         # TODO: adapt here to not have fully random shapes (model handels this with resolution parameter)
         side_attach = rng.integers(13) # 0 to twelve, side lengths added to middle square
+        
+        # fix side once to only generate of same side length
+        # side_attach = 2 # creates 5x5km plots
         half_length = side_attach * unit_area + unit_area / 2
         
         # Compute stats for this spatial unit
@@ -197,10 +290,11 @@ def run_SR_compilation_ckdtree(
         )
         
         # Store results
-        observed_areas[i] = obs_area # basically sampling rate
+        observed_areas[i] = obs_area # basically sampling rate/effort
         sp_unit_areas[i] = 25000**2 # complete area/full zoom for all the features
         zoom_areas[i] = zoom_area # the zoomed in area
-        resolutions[i] = zoom_area / 25000**2 # the resolution parameter for the model
+        # TODO: notice this when regenerating plots
+        resolutions[i] = np.sqrt(zoom_area) / 25000 # the resolution parameter for the model
         srs[i] = sr # the species richness for the given input
         geometries.append(geom)
     
@@ -260,11 +354,11 @@ if __name__ == "__main__":
     area_range = (1e4, 1e8)  # Smaller range for quick test
     unit_area = 1e3
     
-    test_gdf = run_SR_compilation_ckdtree(
+    test_gdf = run_SR_compilation_ckdtree_grid(
         df=df,
-        n_sp_units=n_test_sp_units,
         unit_area=unit_area,
         verbose=False,
+        side_attach=2,
         random_state=42,
     )
     

@@ -1,3 +1,5 @@
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "3"
 
 import torch
 
@@ -8,6 +10,7 @@ from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
 from DeepHill.model.benchmark_model import BenchmarkMLP
 from DeepHill.training.training import run_training
 from DeepHill.training.lightning_module import DeepHillLightningModule
+from DeepHill.model.benchmark_weibull import BenchmarkWeibull
 
 from scripts.utils import get_folder_path
 
@@ -27,26 +30,38 @@ if __name__ == "__main__":
         data_cfg.threshold_loading, 
         data_cfg.sr_threshold, 
         data_cfg.full_observations,
-        data_cfg.fine_grid
+        data_cfg.sr_grid,
+        weibull=train_cfg.weibull
     )
     
-    fine_folder = '/fine_grid' if data_cfg.fine_grid else ''
+    sr_folder = '/sr_unlim' if data_cfg.sr_grid else ''
     if train_cfg.benchmark:
-        model_folder = f'models{fine_folder}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+        train_cfg.lr = 1e-3
+        train_cfg.patience = 5
         filename = 'mlp-benchmark'
-        model = BenchmarkMLP()
+        if train_cfg.weibull:
+            model_folder = f'models{sr_folder}/benchmarkWeib_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model = BenchmarkWeibull()            
+        else:
+            model_folder = f'models{sr_folder}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model = BenchmarkMLP()
     else:
+        train_cfg.lr = 5e-4
+        train_cfg.patience = 5
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
-            model_folder = f'models{fine_folder}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'models{sr_folder}/weibullEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillWeibullModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
+                shift_scale=not data_cfg.sr_grid
             )
         else:
-            model_folder = f'models{fine_folder}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            train_cfg.lr = 5e-4
+            train_cfg.patience = 5
+            model_folder = f'models{sr_folder}/modelEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,

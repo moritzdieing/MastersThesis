@@ -1,3 +1,5 @@
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "2"
 
 import torch
 
@@ -24,38 +26,47 @@ if __name__ == "__main__":
     data_cfg.vary_resolution = True
 
     # have this currently
-    train_cfg.outputs = 1
+    model_cfg.outputs = 1
 
     train_loaders, val_loaders, test_loaders, test_stats = create_crossval_loaders(
         data_cfg.folds, 
-        data_cfg.batch_size
+        data_cfg.batch_size,
+        data_cfg.data_location,
+        weibull=train_cfg.weibull
     )
 
-    fine_folder = '/fine_grid' if data_cfg.fine_grid else ''
     if train_cfg.benchmark:
-        model_folder = f'emp_models{fine_folder}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+        train_cfg.lr = 1e-3
+        train_cfg.patience = 5
+        model_folder = f'emp_models/v2/{data_cfg.data_location}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'mlp-benchmark'
-        model = BenchmarkMLP()
+        model = BenchmarkMLP(outputs=model_cfg.outputs)
     else:
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
-            model_folder = f'emp_models{fine_folder}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            # for eva with 5e-4 and 5
+            # canadawith 2e-3 and 7
+            train_cfg.lr = 2e-3
+            train_cfg.patience = 7
+            model_folder = f'emp_models/v2/{data_cfg.data_location}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillWeibullModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
-                outputs=train_cfg.outputs,
-                shift_scale=False
+                outputs=model_cfg.outputs,
+                shift_scale=False # set this back to false, just testing for extrapolation
             )
         else:
-            model_folder = f'emp_models{fine_folder}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            train_cfg.lr = 5e-4
+            train_cfg.patience = 5
+            model_folder = f'emp_models/v2/{data_cfg.data_location}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DeepHillModel(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
-                outputs=train_cfg.outputs
+                outputs=model_cfg.outputs
             )
 
     for fold in range(data_cfg.folds):

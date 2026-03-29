@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ["CUDA_VISIBLE_DEVICES"] = "3"
 
 import jax
 import jax.numpy as jnp
@@ -93,7 +93,8 @@ def extract_tile(input_array, point, tile_size):
 
 def create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key):
     def full_tile(_):
-        return target_tile.astype(jnp.float32)
+        n_samples_total = jnp.sum(target_tile, dtype=jnp.float32)
+        return target_tile.astype(jnp.float32), n_samples_total
 
     def sampled_tile(_):
         # replace with your actual sampling function
@@ -118,7 +119,8 @@ def create_partial_observation(target_tile, sampling_rate, sampling_key):
     samples_flat = jax.vmap(jax.random.multinomial, in_axes=(0,0,0)) (per_cell_keys, n_samples_flat, p_flat)
     samples = samples_flat.reshape(x_length, y_length, k)
 
-    return jnp.where(totals > 0, samples, 0)
+    samples = jnp.where(totals > 0, samples, 0)
+    return samples, jnp.sum(samples, dtype=jnp.float32)
 
 def reduce_to_div_index(tile: jnp.array, target_size: int, hill_alpha=0):
     start = (tile.shape[0] - target_size) // 2
@@ -172,8 +174,8 @@ def sample_inblock_locations(key, shape, max_val, block_start, block_end, tile_s
 
 def process_target_tile(species_array, point, tile_size,sampling_rate, sampling_key):
     target_tile = extract_tile(species_array, point, tile_size)
-    target_tile = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
-    return target_tile
+    target_tile, n_samples_total = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
+    return target_tile, n_samples_total
 
 def generate_training_data_rand(iteration_key, species_array, env_array, final_path, location_indices, tile_size=32, target_sizes=[32], points_per_sr=100, max_points=50000, flush_limit=1000, full_obs=False, sr_max=1.0):
     hill_indices=jnp.asarray([0,1,2])
@@ -212,7 +214,7 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
         points = location_indices[jax.random.randint(location_key, (points_per_sr,), 0, len(location_indices))]
 
         input_tiles = batch_process_input_jit(env_array, points, tile_size)
-        target_tiles = batched_process_target_jit(species_array, points, tile_size, sr, sampling_key)
+        target_tiles, n_samples_total = batched_process_target_jit(species_array, points, tile_size, sr, sampling_key)
         target_tile_dimension = [
             batch_div_index_jit(target_tiles, target_size, hill_indices)
             for target_size in target_sizes
@@ -222,8 +224,8 @@ def generate_training_data_rand(iteration_key, species_array, env_array, final_p
         div_index_target_tiles = jnp.stack(target_tile_dimension).squeeze().transpose(1,0,2)
 
         # add sampling rate to input
-        extra = jnp.full((*div_index_target_tiles.shape[:-1], 1), sr, dtype=float)
-        div_index_target_tiles = jnp.concatenate([div_index_target_tiles, extra], axis=-1)
+        n_samples_expanded = jnp.repeat(n_samples_total[:, None, None],div_index_target_tiles.shape[1],axis=1)
+        div_index_target_tiles = jnp.concatenate([div_index_target_tiles, n_samples_expanded],axis=-1)
 
         generated_points += points_per_sr
         buffer_length += points_per_sr
@@ -289,17 +291,17 @@ if __name__ == "__main__":
     y_sample_max = species_array.shape[1]
 
     cross_val = True
-    sr_max = 1.0
+    sr_max = 0.1
     if cross_val:
         n_folds = 6
-        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 23, y_sample_max / 12)) # small grid here: original /6, /4
+        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4)) # small grid here: original /6, /4
         training_points = 30000
         test_points = 5000
         for i in range(n_folds):
             base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
             masked_checker = checkerboard == i
             # training
-            path = base_path + f'fine_checker_training_data_rand_flat_hill_ts{tile_size}' # add: _sr{sr_max} if threshold case
+            path = base_path + f'sr_checker_training_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             train_mask = compute_mask(masked_checker, window_size=tile_size)
             train_indices = np.column_stack(np.where(train_mask))
@@ -310,7 +312,7 @@ if __name__ == "__main__":
                                 location_indices=train_indices,
                                 tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs, sr_max=sr_max)
             # testing
-            path = base_path + f'fine_checker_test_data_rand_flat_hill_ts{tile_size}' # add: _sr{sr_max} if threshold case
+            path = base_path + f'sr_checker_test_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
             path = path + '.h5' if not full_obs else path + '_full_obs.h5'
             test_mask = compute_mask(~masked_checker, window_size=tile_size)
             test_indices = np.column_stack(np.where(test_mask))

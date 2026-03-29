@@ -196,11 +196,11 @@ if __name__ == "__main__":
     
     # test EvaDataset
     dataset = EVADataset()
-    df_sp = dataset.read_species_data()
-    plot_data = dataset.read_plot_data()
     df = dataset.load_species_matrix(use_cache=True)
+    print(df.columns)
     coords = np.column_stack((df.geometry.x, df.geometry.y))
     obs_areas = df['area_m2'].values
     species_list = df.attrs['species_list']
     species_matrix = df[species_list].values
+    print(df.head())
     print(f"Loaded {len(df)} plots with {len(species_list)} species")
