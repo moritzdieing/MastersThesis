@@ -54,7 +54,7 @@ class EncoderBranch(nn.Module):
         x = self.bottleneck(x)
         return x.squeeze(-1).squeeze(-1)
 
-    class MultipleBranchEncoder(nn.Module):
+class MultipleBranchEncoder(nn.Module):
 
     def __init__(self, hidden_dim, num_branches, input_size=25, base_channels=None):
         super().__init__()

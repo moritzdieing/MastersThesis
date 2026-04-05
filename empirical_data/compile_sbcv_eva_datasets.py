@@ -71,8 +71,8 @@ CONFIG = {
     "ratio_samples_plots": 1.0, # ratio of genrated train/val/test samples to raw plots, should be ~1
     "max_side_length": 25, # usually 25 (TODO)
     "gridded": True,
-    "side_attach": 0,
-    "country": "canada" # or ned, czech, suisse
+    "side_attach": 12,
+    "country": "ned" # or ned, czech, suisse
 }
 
 # for each country as [lat_max, lat_min, lon_max, lon_min]

@@ -6,7 +6,7 @@ import torch
 from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
 from DipsNet.data.empirical_preproc import create_crossval_loaders
 from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
-from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.dipsnet_model import DIPSnet
 from DipsNet.model.benchmark_model import BenchmarkMLP
 from DipsNet.training.training import run_training
 from DipsNet.training.lightning_module import DipsNetLightningModule
