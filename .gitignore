@@ -27,6 +27,12 @@ scripts/
 !scripts/empirical_data/train.py
 !scripts/empirical_data/load_predictions.py
 
+# dont push all eval files
+DipsNet/evaluation
+!DipsNet/evaluation/evaluate_model.py
+!DipsNet/evaluation/compute_metrics.py
+!DipsNet/evaluation/scatter_results.py
+
 
 # Python-generated files
 __pycache__/
