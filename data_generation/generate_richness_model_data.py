@@ -158,20 +158,6 @@ def jnp_power_zero0(base, exp):
     exp = jnp.asarray(exp)
     return jnp.where((base == 0) & (exp == 0), 0, jnp.power(base, exp))
 
-"""
-Block is [block_start,block_end), and the whole input is [0,max_val) along this axis.
-"""
-def sample_outblock_locations(key, shape, max_val, block_start, block_end, tile_size):
-    # Have indices here to make sure that there is no overlap with the block
-    forbidden_size = block_end - (block_start - tile_size) - 1
-    new_max = max_val - forbidden_size - tile_size + 1
-
-    r = jax.random.randint(key, shape=shape, minval=0, maxval=new_max)
-    return jnp.where(r > block_start - tile_size, r + forbidden_size, r)
-
-def sample_inblock_locations(key, shape, max_val, block_start, block_end, tile_size):
-    return jax.random.randint(key, shape=shape, minval=block_start, maxval=block_end-tile_size)
-
 def process_target_tile(species_array, point, tile_size,sampling_rate, sampling_key):
     target_tile = extract_tile(species_array, point, tile_size)
     target_tile, n_samples_total = create_partial_observation_wrapper(target_tile, sampling_rate, sampling_key)
@@ -273,17 +259,13 @@ def compute_mask(test_mask, window_size):
 
 if __name__ == "__main__":
     key = jax.random.PRNGKey(4321)
-
-    #### INPUT PARAMETERS ####
     tile_size = 25
-    target_sizes = list(range(1,tile_size,2)) + [tile_size]
+    target_sizes = list(range(1,tile_size,2)) + [tile_size] # different resolutions
     num_species=1000
     full_obs = False
-
     path=PATH_ENV_COVARIATES
     load = True
     flush_limit = 2500
-    #### ---------------- ####
 
     gen_key, iteration_key = jax.random.split(key, 2)
     species_array, env_array = initialize_generation(num_species, gen_key, path, load)
@@ -292,45 +274,34 @@ if __name__ == "__main__":
 
     cross_val = True
     sr_max = 0.1
-    if cross_val:
-        n_folds = 6
-        checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4)) # small grid here: original /6, /4
-        training_points = 30000
-        test_points = 5000
-        for i in range(n_folds):
-            base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
-            masked_checker = checkerboard == i
-            # training
-            path = base_path + f'sr_checker_training_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
-            path = path + '.h5' if not full_obs else path + '_full_obs.h5'
-            train_mask = compute_mask(masked_checker, window_size=tile_size)
-            train_indices = np.column_stack(np.where(train_mask))
-            create_initial_dataset(path, tile_size, target_sizes, training_points, flush_limit)
-            generate_training_data_rand(iteration_key,
-                                species_array, env_array,
-                                final_path=path, 
-                                location_indices=train_indices,
-                                tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs, sr_max=sr_max)
-            # testing
-            path = base_path + f'sr_checker_test_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
-            path = path + '.h5' if not full_obs else path + '_full_obs.h5'
-            test_mask = compute_mask(~masked_checker, window_size=tile_size)
-            test_indices = np.column_stack(np.where(test_mask))
-            create_initial_dataset(path, tile_size, target_sizes, test_points, flush_limit)
-            generate_training_data_rand(iteration_key,
-                                species_array, env_array,
-                                final_path=path, 
-                                location_indices=test_indices,
-                                tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
-        print("Done!")
-    else:
-        # Currently not working (probably wont be needed)
-        max_points = 50000
-        final_path = PATH_FINAL_DATA + f'TEST_training_data_rand_flat_hill_ts{tile_size}'
-        final_path = final_path + '.h5' if not full_obs else final_path + '_full_obs.h5'
-        create_initial_dataset(final_path, tile_size, target_sizes, max_points, flush_limit)
+    n_folds = 6
+    checkerboard = assign_checkerboard_folds_array((x_sample_max, y_sample_max), n_folds, block_size=(x_sample_max / 6, y_sample_max / 4)) # small grid here: original /6, /4
+    training_points = 30000
+    test_points = 5000
+    for i in range(n_folds):
+        base_path = PATH_FINAL_DATA + f'/cross_val/fold_{i}/'
+        masked_checker = checkerboard == i
+        # training
+        path = base_path + f'sr_checker_training_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
+        path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+        train_mask = compute_mask(masked_checker, window_size=tile_size)
+        train_indices = np.column_stack(np.where(train_mask))
+        create_initial_dataset(path, tile_size, target_sizes, training_points, flush_limit)
         generate_training_data_rand(iteration_key,
-                                    species_array, env_array,
-                                    final_path=final_path, 
-                                    sampling_function=sample_inblock_locations, block_x=(0,x_sample_max), block_y=(0,y_sample_max), x_sample_max=x_sample_max, y_sample_max=y_sample_max,
-                                    tile_size=tile_size, target_sizes=target_sizes, max_points=max_points, flush_limit=flush_limit, full_obs=full_obs)
+                            species_array, env_array,
+                            final_path=path, 
+                            location_indices=train_indices,
+                            tile_size=tile_size, target_sizes=target_sizes, max_points=training_points, flush_limit=flush_limit, full_obs=full_obs, sr_max=sr_max)
+        # testing
+        path = base_path + f'sr_checker_test_data_rand_flat_hill_ts{tile_size}_sr{sr_max}' # add: _sr{sr_max} if threshold case
+        path = path + '.h5' if not full_obs else path + '_full_obs.h5'
+        test_mask = compute_mask(~masked_checker, window_size=tile_size)
+        test_indices = np.column_stack(np.where(test_mask))
+        create_initial_dataset(path, tile_size, target_sizes, test_points, flush_limit)
+        generate_training_data_rand(iteration_key,
+                            species_array, env_array,
+                            final_path=path, 
+                            location_indices=test_indices,
+                            tile_size=tile_size, target_sizes=target_sizes, max_points=test_points, flush_limit=flush_limit, full_obs=full_obs)
+    print("Done!")
+    

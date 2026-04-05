@@ -1,14 +1,14 @@
 
 import torch
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
-from DeepHill.data.preprocessing import create_crossval_loaders
-from DeepHill.model.deephill_model import DeepHillModel
-from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
-from DeepHill.model.benchmark_model import BenchmarkMLP
-from DeepHill.training.lightning_module import DeepHillLightningModule
-from DeepHill.evaluation.evaluate_model import evaluate_single_model
-from DeepHill.model.benchmark_weibull import BenchmarkWeibull
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.data.preprocessing import create_crossval_loaders
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
+from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.benchmark_model import BenchmarkMLP
+from DipsNet.training.lightning_module import DipsNetLightningModule
+from DipsNet.evaluation.evaluate_model import evaluate_single_model
+from DipsNet.model.benchmark_weibull import BenchmarkWeibull
 
 from scripts.utils import get_folder_path
 
@@ -46,16 +46,15 @@ def load_predictions(hill_alpha=0):
             filename = 'deep-hill-best-model'
             if train_cfg.weibull:
                 model_folder = f'weibullEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-                model = DeepHillWeibullModel(
+                model = DIPSnet(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
                     blocks=model_cfg.dec_blocks,
-                    shift_scale=not data_cfg.sr_grid
                 )
             else:
                 model_folder = f'modelEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-                model = DeepHillModel(
+                model = DIPSnetBenchmark(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
@@ -63,7 +62,7 @@ def load_predictions(hill_alpha=0):
                 )
         model_folder = f'sr_unlim/{model_folder}' if data_cfg.sr_grid else model_folder
         best_model_path = f'results/models/{model_folder}/fold_{fold}/{filename}.ckpt'
-        lit_model = DeepHillLightningModule.load_from_checkpoint(
+        lit_model = DipsNetLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,
             model=model,
             lr=train_cfg.lr, weight_decay=train_cfg.weight_decay

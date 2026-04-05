@@ -31,17 +31,25 @@ class HillDataset(Dataset):
     return sample, sampling_rate, res, label
 
 class EmpricalDataset(Dataset):
-  def __init__(self, X: np.ndarray, Y: np.ndarray, res: np.ndarray, sr: np.ndarray):
-    self.data = X.transpose(0,3,1,2) # swap such that feature dimension into "2nd position"
+  def __init__(self, X: np.ndarray, Y: np.ndarray, res: np.ndarray, sr: np.ndarray, center_crop: int | None = None):
+    self.data = X.transpose(0,3,1,2)
     self.labels = Y
     self.res = res
     self.sr = sr
+    self.center_crop = center_crop
 
   def __len__(self):
     return len(self.data)
 
   def __getitem__(self, idx: int):
     sample = torch.from_numpy(self.data[idx]).float()      # (7, 25, 25)
+
+    if self.center_crop is not None:
+      _, h, w = sample.shape
+      top  = (h - self.center_crop) // 2
+      left = (w - self.center_crop) // 2
+      sample = sample[:, top:top + self.center_crop, left:left + self.center_crop]
+
     label = torch.tensor([self.labels[idx]], dtype=torch.float32)
     res = torch.tensor(self.res[idx], dtype=torch.float32)
     sr = torch.tensor(self.sr[idx], dtype=torch.float32)

@@ -5,43 +5,6 @@ import pathlib
 import seaborn as sns
 from matplotlib.cm import get_cmap
 
-def plot_sr_thresh(complete_results, fold_results, model_folder, hill_idx, filename):
-    path_str = f'results/plots/sampling_rate_threshold/{model_folder}/'
-    base_path = pathlib.Path(path_str)
-    base_path.mkdir(parents=True, exist_ok=True)
-
-    rates = sorted(complete_results.keys())
-    means = [complete_results[r]["mean"] for r in rates]
-    stds  = [complete_results[r]["std"] for r in rates]
-
-    plt.figure()
-    plt.errorbar(
-        rates,
-        means,
-        yerr=stds,
-        marker='o',
-        capsize=4
-    )
-
-    fold_ids = np.arange(len(list(fold_results.values())[0]))
-    for sr, vals in fold_results.items():
-        plt.scatter(
-            np.full_like(vals, sr),
-            vals,
-            c=fold_ids,
-            cmap="tab10",
-            s=30,
-            alpha=0.7,
-            zorder=3,
-        )
-
-    plt.xlabel("Sampling rate")
-    plt.ylabel("MSE")
-    plt.title(f"MSE degradation vs sampling rate (hill idx: {hill_idx})")
-    plt.xlim(0.1, 1.0)
-    plt.grid(True)
-    plt.savefig(path_str + filename, dpi=300, bbox_inches="tight")
-
 def plot_sr_thresh_seaborn(complete_results, fold_results, model_folder, hill_idx, filename):
 
     path_str = f"results/plots/sampling_rate_threshold/{model_folder}/"
@@ -119,81 +82,6 @@ def plot_sr_thresh_seaborn(complete_results, fold_results, model_folder, hill_id
 
     plt.close()
 
-def seaborn_plot_sr_thresh_multi(
-        all_complete_results,
-        all_fold_results,
-        labels,
-        hill_idx,
-        filename
-):
-
-    path_str = f"results/plots/sampling_rate_threshold/"
-    pathlib.Path(path_str).mkdir(parents=True, exist_ok=True)
-
-    sns.set(style="whitegrid", context="paper", font_scale=1.3)
-
-    plt.figure(figsize=(7,5))
-
-    palette = sns.color_palette("colorblind", len(labels))
-    cmap = get_cmap("tab10")
-
-    for i, label in enumerate(labels):
-
-        complete_results = all_complete_results[i]
-        fold_results = all_fold_results[i]
-
-        rates = sorted(complete_results.keys())
-        means = np.array([complete_results[r]["mean"] for r in rates])
-        stds  = np.array([complete_results[r]["std"] for r in rates])
-
-        lower = means - stds
-        upper = means + stds
-
-        # confidence band
-        plt.fill_between(
-            rates,
-            lower,
-            upper,
-            alpha=0.2,
-            color=palette[i]
-        )
-
-        # mean curve
-        plt.plot(
-            rates,
-            means,
-            marker="o",
-            linewidth=2.5,
-            markersize=6,
-            color=palette[i],
-            label=label
-        )
-
-        folds = len(list(fold_results.values())[0])
-        fold_ids = np.arange(folds)
-
-    plt.xlabel("Training Set Sampling Rate Threshold")
-    plt.ylabel("MSE")
-    plt.yscale("log")
-
-    plt.title(
-        f"MSE vs Sampling Rate (hill idx={hill_idx})",
-        fontsize=14
-    )
-
-    plt.xlim(0.1, 1.0)
-
-    plt.legend(title="Method", frameon=True)
-
-    plt.tight_layout()
-
-    plt.savefig(
-        path_str + filename,
-        dpi=300,
-        bbox_inches="tight"
-    )
-
-    plt.close()
 
 def seaborn_plot_sr_thresh_multi_percent(
         all_complete_results,
@@ -201,11 +89,19 @@ def seaborn_plot_sr_thresh_multi_percent(
         labels,
         filename
 ):
-
+    # paper relevant plotting
     path_str = f"results/plots/sampling_rate_threshold/"
     pathlib.Path(path_str).mkdir(parents=True, exist_ok=True)
 
-    sns.set(style="whitegrid", context="paper", font_scale=1.3)
+    sns.set(style="whitegrid", context="paper")
+    plt.rcParams.update({
+        "font.size": 14,
+        "axes.titlesize": 14,
+        "axes.labelsize": 14,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
+        "legend.fontsize": 13
+    })
 
     plt.figure(figsize=(7,5))
     palette = sns.color_palette("colorblind", len(labels))
@@ -246,11 +142,11 @@ def seaborn_plot_sr_thresh_multi_percent(
             label=label
         )
 
-    plt.xlabel("Training Set Sampling Rate Threshold")
-    plt.ylabel("Percentage Increase vs Rate=1.0 (%)")
-    plt.title(f"Percentage Increase of MSE vs Sampling Rate", fontsize=14)
+    plt.xlabel("Training Set Sampling Effort Threshold")
+    plt.ylabel("MSE vs Sampling Effort=1.0 (%)")
+    #plt.title(f"Percentage Increase of MSE vs Sampling Effort", fontsize=14)
     plt.xlim(0.1, 1.0)
-    plt.legend(title="Method", frameon=True)
+    plt.legend(title="", frameon=True)
 
     plt.tight_layout()
     plt.savefig(path_str + filename, dpi=300, bbox_inches="tight")
@@ -263,11 +159,19 @@ def seaborn_plot_sr_thresh_multi_broken(
         hill_idx,
         filename
 ):
-
+    # paper relevant plotting
     path_str = f"results/plots/sampling_rate_threshold/"
     pathlib.Path(path_str).mkdir(parents=True, exist_ok=True)
 
-    sns.set(style="whitegrid", context="paper", font_scale=1.3)
+    sns.set(style="whitegrid", context="paper")
+    plt.rcParams.update({
+        "font.size": 14,
+        "axes.titlesize": 14,
+        "axes.labelsize": 14,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
+        "legend.fontsize": 13
+    })
 
     palette = sns.color_palette("colorblind", len(labels))
 
@@ -323,9 +227,8 @@ def seaborn_plot_sr_thresh_multi_broken(
     ax2.plot([0, 1], [1, 1], transform=ax2.transAxes, **kwargs_break)
 
     # --- Labels, title, legend ---
-    ax2.set_xlabel("Training Set Sampling Rate Threshold")
+    ax2.set_xlabel("Training Set Sampling Effort Threshold")
     fig.text(0.01, 0.5, "MSE", va="center", rotation="vertical", fontsize=13)
-    ax1.set_title(f"MSE vs Sampling Rate (hill idx={hill_idx})", fontsize=14)
 
     handles1, labels1 = ax1.get_legend_handles_labels()
     handles2, labels2 = ax2.get_legend_handles_labels()
@@ -336,7 +239,7 @@ def seaborn_plot_sr_thresh_multi_broken(
         if l not in seen:
             seen[l] = h
 
-    ax1.legend(seen.values(), seen.keys(), title="Method", frameon=True)
+    ax1.legend(seen.values(), seen.keys(), title="", frameon=True)
 
     plt.savefig(
         path_str + filename,

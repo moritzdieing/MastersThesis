@@ -37,9 +37,6 @@ if __name__ == '__main__':
 
     data = []
 
-    # ----------------------------
-    # Collect data
-    # ----------------------------
     for col_key, paths in cols.items():
         for i, category_name in enumerate(categories):
             for fold in range(folds):
@@ -61,10 +58,15 @@ if __name__ == '__main__':
 
     df = pd.DataFrame(data)
 
-    # ----------------------------
-    # Plot styling
-    # ----------------------------
-    sns.set(style="whitegrid", font_scale=1.25)
+    sns.set(style="white")
+    plt.rcParams.update({
+        "font.size": 16,
+        "axes.titlesize": 16,
+        "axes.labelsize": 16,
+        "xtick.labelsize": 16,
+        "ytick.labelsize": 16,
+        "legend.fontsize": 15
+    })
     plt.figure(figsize=(10, 6))
 
     unique_categories = df["Category"].unique()
@@ -80,10 +82,6 @@ if __name__ == '__main__':
         fliersize=0,
         linewidth=1.6
     )
-
-    # ----------------------------
-    # Overlay fold-colored points
-    # ----------------------------
 
     width = 0.65
     offsets = np.linspace(-width/3, width/3, len(unique_categories))
@@ -110,21 +108,13 @@ if __name__ == '__main__':
                 zorder=3
             )
 
-    # ----------------------------
-    # Labels
-    # ----------------------------
     ax.set_xlabel("")
     ax.set_ylabel(metric.upper())
     ax.set_yscale('log')
-    ax.set_title(f"{metric.upper()} Comparison across Simulator Cases", fontsize=15)
-
     ax.legend(title="Method", frameon=True)
 
     plt.tight_layout()
 
-    # ----------------------------
-    # Save
-    # ----------------------------
     save_path = pathlib.Path(f"results/plots/simulator_comparison/")
     save_path.mkdir(parents=True, exist_ok=True)
 
@@ -134,3 +124,4 @@ if __name__ == '__main__':
     )
 
     plt.close()
+    print('Done')

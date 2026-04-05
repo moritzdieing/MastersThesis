@@ -1,7 +1,7 @@
 
 import torch
 
-from DeepHill.data.empirical_preproc import load_fold_data
+from DipsNet.data.empirical_preproc import load_fold_data
 
 import torch
 

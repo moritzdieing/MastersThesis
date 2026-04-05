@@ -4,12 +4,9 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler
 from torch.utils.data import DataLoader
 
-from DeepHill.data.datasets import HillDataset
+from DipsNet.data.datasets import HillDataset
 
 def transform_labels(labels: np.ndarray):
-    """
-    Log transform & normalize labels. Sampling rate is excluded.
-    """
     labels = np.log(labels + 1.0)
     mean = labels.mean(axis=0)
     std = labels.std(axis=0)

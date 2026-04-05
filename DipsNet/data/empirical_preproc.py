@@ -5,12 +5,9 @@ from sklearn.preprocessing import MinMaxScaler
 from torch.utils.data import DataLoader
 import geopandas as gpd
 
-from DeepHill.data.datasets import EmpricalDataset
+from DipsNet.data.datasets import EmpricalDataset
 
 def transform_labels(labels: np.ndarray, mean=None, std=None):
-    """
-    Log transform & normalize labels. Sampling rate is excluded.
-    """
     labels = np.log(labels + 1.0)
     if mean is None:
         mean = labels.mean(axis=0)
@@ -44,7 +41,7 @@ def load_data(path: str):
     sampling_rate = metadata['observed_area'].values
     return X, resolution, sampling_rate, y
 
-def load_fold_data(fold: int, data_location: str, weibull: bool, overwrite_location=None):
+def load_fold_data(fold: int, data_location: str, weibull: bool, overwrite_location=None, center_crop=None):
     base_path = f'data/empirical_data/{data_location}/fold_{fold}_'
     train_path = base_path + 'train'
     X_train, res_train, sr_train, y_train = load_data(train_path)
@@ -62,19 +59,19 @@ def load_fold_data(fold: int, data_location: str, weibull: bool, overwrite_locat
     y_train, mean, std = transform_labels(y_train)
     y_val, _, _ = transform_labels(y_val, mean, std)
 
-    train_ds = EmpricalDataset(X_train, y_train, res_train, sr_train)
-    val_ds = EmpricalDataset(X_val, y_val, res_val, sr_val)
-    test_ds = EmpricalDataset(X_test, y_test, res_test, sr_test)
+    train_ds = EmpricalDataset(X_train, y_train, res_train, sr_train, center_crop)
+    val_ds = EmpricalDataset(X_val, y_val, res_val, sr_val, center_crop)
+    test_ds = EmpricalDataset(X_test, y_test, res_test, sr_test, center_crop)
 
     return train_ds, val_ds, test_ds, (mean, std)
 
-def create_crossval_loaders(folds: int, batch_size: int, data_location: str, weibull=False, overwrite_location=None):
+def create_crossval_loaders(folds: int, batch_size: int, data_location: str, weibull=False, overwrite_location=None, center_crop=None):
 
     train_loaders, val_loaders, test_loaders = [], [], []
     test_stats = []
 
     for fold in range(folds):
-        train_ds, val_ds, test_ds, test_stat = load_fold_data(fold, data_location, weibull, overwrite_location)
+        train_ds, val_ds, test_ds, test_stat = load_fold_data(fold, data_location, weibull, overwrite_location, center_crop)
         
         train_loaders.append(DataLoader(train_ds, batch_size=batch_size, shuffle=True))
         val_loaders.append(DataLoader(val_ds, batch_size=batch_size))

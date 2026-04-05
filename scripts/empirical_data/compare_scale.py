@@ -6,7 +6,7 @@ import seaborn as sns
 from sklearn.metrics import mean_squared_error
 import pathlib
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
 from scripts.empirical_data.load_predictions import load_predictions
 
 def compute_rmse_per_fold(predictions, targets):
@@ -48,7 +48,15 @@ if __name__ == "__main__":
             })
     df = pd.DataFrame(data)
 
-    sns.set(style="whitegrid", font_scale=1.2)
+    sns.set(style="white")
+    plt.rcParams.update({
+        "font.size": 14,
+        "axes.titlesize": 14,
+        "axes.labelsize": 14,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
+        "legend.fontsize": 13
+    })
     plt.figure(figsize=(7,5))
 
     models = df["Model"].unique()
@@ -73,7 +81,7 @@ if __name__ == "__main__":
         data=df,
         hue="Model",              
         palette=palette,  
-        jitter=0.1, 
+        jitter=0.0, 
         size=7,
         alpha=0.8,
         edgecolor="black",
@@ -84,7 +92,6 @@ if __name__ == "__main__":
     # Labels and title
     ax.set_xlabel("")
     ax.set_ylabel("RMSE")
-    ax.set_title("Full Model vs Fixed-Scale Model (5x5km)", fontsize=14)
 
     plt.tight_layout()
     save_path = "results/plots/scale_comparison/"

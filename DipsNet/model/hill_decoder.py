@@ -2,7 +2,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class ResidualBlock(nn.Module):
-    """A residual fully-connected block with LayerNorm + GELU."""
 
     def __init__(self, dim, dropout=0.1, amplify=2):
         super().__init__()
@@ -12,7 +11,7 @@ class ResidualBlock(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        # pre norm style
+        # pre norm version
         residual = x
         out = self.norm(x)
         out = F.gelu(self.fc1(out))

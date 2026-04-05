@@ -4,17 +4,17 @@ import torch
 from collections import defaultdict
 from sklearn.metrics import mean_squared_error
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
-from DeepHill.evaluation.plot_sr_thresh import plot_sr_thresh, plot_sr_thresh_seaborn, seaborn_plot_sr_thresh_multi, seaborn_plot_sr_thresh_multi_broken, seaborn_plot_sr_thresh_multi_percent
-from DeepHill.data.preprocessing import create_crossval_loaders
-from DeepHill.training.lightning_module import DeepHillLightningModule
-from DeepHill.evaluation.evaluate_model import evaluate_single_model
-from DeepHill.evaluation.scatter_results import ScatterPlotter
-from DeepHill.model.deephill_model import DeepHillModel
-from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
-from DeepHill.model.benchmark_model import BenchmarkMLP
-from DeepHill.model.benchmark_weibull import BenchmarkWeibull
-from DeepHill.evaluation.compute_metrics import MetricComputer
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.evaluation.plot_sr_thresh import plot_sr_thresh_seaborn, seaborn_plot_sr_thresh_multi, seaborn_plot_sr_thresh_multi_broken, seaborn_plot_sr_thresh_multi_percent
+from DipsNet.data.preprocessing import create_crossval_loaders
+from DipsNet.training.lightning_module import DipsNetLightningModule
+from DipsNet.evaluation.evaluate_model import evaluate_single_model
+from DipsNet.evaluation.scatter_results import ScatterPlotter
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
+from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.benchmark_model import BenchmarkMLP
+from DipsNet.model.benchmark_weibull import BenchmarkWeibull
+from DipsNet.evaluation.compute_metrics import MetricComputer
 
 from scripts.evaluation.load_predictions import load_predictions
 from scripts.utils import get_folder_path
@@ -60,7 +60,7 @@ def compute_metrcis(data_cfg, model_cfg, train_cfg, hill_alpha=0, store_metrics=
             else:
                 if train_cfg.weibull:
                     model_folder = f'weibull_{get_folder_path(data_cfg, False)}'
-                    model = DeepHillWeibullModel(
+                    model = DIPSnet(
                         in_channels=model_cfg.in_channels,
                         enc_hidden_dim=model_cfg.enc_hidden_dim,
                         dec_hidden_dim=model_cfg.dec_hidden_dim,
@@ -70,7 +70,7 @@ def compute_metrcis(data_cfg, model_cfg, train_cfg, hill_alpha=0, store_metrics=
                     )
                 else:   
                     model_folder = f'model_{get_folder_path(data_cfg, False)}'
-                    model = DeepHillModel(
+                    model = DIPSnetBenchmark(
                         in_channels=model_cfg.in_channels,
                         enc_hidden_dim=model_cfg.enc_hidden_dim,
                         dec_hidden_dim=model_cfg.dec_hidden_dim,
@@ -78,7 +78,7 @@ def compute_metrcis(data_cfg, model_cfg, train_cfg, hill_alpha=0, store_metrics=
                     )
                 best_model_path = f'results/sr_models/v3/{model_folder}/fold_{fold}/deep-hill-best-model-sr-thresh{sr_thresh}.ckpt'
 
-            lit_model = DeepHillLightningModule.load_from_checkpoint(
+            lit_model = DipsNetLightningModule.load_from_checkpoint(
                 checkpoint_path=best_model_path,
                 model=model,
                 lr=train_cfg.lr, weight_decay=train_cfg.weight_decay
@@ -114,10 +114,10 @@ if __name__ == "__main__":
     data_cfg, model_cfg, train_cfg = DataConfig(), ModelConfig(), TrainingConfig()
     sr_threshs = [0.1,0.2,0.3,0.4,0.5,0.7,0.9,1.0]
     hill_alpha = 0
-    store_metrics = True
+    store_metrics = False
 
     single = True
-    hill_comp = False
+    hill_comp = True
     if single:
         complete_dict, sr_dict, model_folder = compute_metrcis(data_cfg, model_cfg, train_cfg, hill_alpha, store_metrics)
 
@@ -127,7 +127,7 @@ if __name__ == "__main__":
             hill_alpha = 2
             complete_dict2, sr_dict2, _ = compute_metrcis(data_cfg, model_cfg, train_cfg, hill_alpha, store_metrics)
 
-            models = ["Hill index 0", "Hill index 1", "Hill index 2"]
+            models = ["Species Richness", "Shannon Diversity", "Simpson Diversity"]
             seaborn_plot_sr_thresh_multi_percent(
                 [complete_dict, complete_dict1, complete_dict2],
                 [sr_dict, sr_dict1, sr_dict2],
@@ -136,9 +136,9 @@ if __name__ == "__main__":
             )
         else:
             filename = f'hill_idx{hill_alpha}_eval_full_obs.png'
-            #plot_sr_thresh_seaborn(complete_dict, sr_dict, model_folder, hill_alpha, filename)
+            plot_sr_thresh_seaborn(complete_dict, sr_dict, model_folder, hill_alpha, filename)
     else:
-        models = ["Model", "Model + Weibull", "Benchmark", "Benchmark + Weibull"]
+        models = ["DIPSnet Benchmark", "DIPSnet", "MuScaRi Benchmark", "MuScaRi"]
 
         # norm
         train_cfg.benchmark = False

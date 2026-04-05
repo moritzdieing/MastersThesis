@@ -3,13 +3,13 @@ os.environ["CUDA_VISIBLE_DEVICES"] = "2"
 
 import torch
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
-from DeepHill.data.empirical_preproc import create_crossval_loaders
-from DeepHill.model.deephill_model import DeepHillModel
-from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
-from DeepHill.model.benchmark_model import BenchmarkMLP
-from DeepHill.training.training import run_training
-from DeepHill.training.lightning_module import DeepHillLightningModule
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.data.empirical_preproc import create_crossval_loaders
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
+from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.benchmark_model import BenchmarkMLP
+from DipsNet.training.training import run_training
+from DipsNet.training.lightning_module import DipsNetLightningModule
 
 from scripts.utils import get_folder_path
 
@@ -45,23 +45,22 @@ if __name__ == "__main__":
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
             # for eva with 5e-4 and 5
-            # canadawith 2e-3 and 7
-            train_cfg.lr = 2e-3
-            train_cfg.patience = 7
+            # canada with 2e-3 and 7
+            train_cfg.lr = 5e-4
+            train_cfg.patience = 5
             model_folder = f'emp_models/v2/{data_cfg.data_location}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-            model = DeepHillWeibullModel(
+            model = DIPSnet(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
                 outputs=model_cfg.outputs,
-                shift_scale=False # set this back to false, just testing for extrapolation
             )
         else:
             train_cfg.lr = 5e-4
             train_cfg.patience = 5
             model_folder = f'emp_models/v2/{data_cfg.data_location}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-            model = DeepHillModel(
+            model = DIPSnetBenchmark(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,

@@ -51,7 +51,7 @@ _GRID_CENTERS = None
 
 CONFIG = {
     "output_file_path": 
-        Path(f"data/empirical_data/czech5x5")
+        Path(f"data/empirical_data/czechAbl15x15")
     ,
     "env_vars": [
         "bio1",
@@ -61,11 +61,7 @@ CONFIG = {
         "rsds_1981-2010_range_V.2.1",
         "bio12",
         "bio15",
-        #"elevation",
-        #"landcover",
     ],
-    "spunit_area_range_test": (2e3**2, 1e6**2),  # in m2
-    "spunit_area_range_train": (2e3**2, 1e6**2),  # in m2
     "unit_area_dl": 1e3,
     "random_state": 42,
     "verbose": True,
@@ -73,18 +69,19 @@ CONFIG = {
     "n_splits": 6, # number of spatial folds, should be >=3
     "block_size": 1_000, # Block size in meters (e.g., 20km x 20km)
     "ratio_samples_plots": 1.0, # ratio of genrated train/val/test samples to raw plots, should be ~1
+    "max_side_length": 25, # usually 25 (TODO)
     "gridded": True,
-    "side_attach": 12
+    "side_attach": 0,
+    "country": "canada" # or ned, czech, suisse
 }
 
-def assign_tile_folds(centers, minx, miny, block_size, n_splits):
-
-    grid_x = np.floor((centers[:,0] - minx) / block_size).astype(int)
-    grid_y = np.floor((centers[:,1] - miny) / block_size).astype(int)
-
-    tile_folds = (grid_x + grid_y) % n_splits
-
-    return tile_folds
+# for each country as [lat_max, lat_min, lon_max, lon_min]
+BBOXES = {
+    "canada": [45, 51.3, -72, -58.8],
+    "ned": [50.5, 53.8,2.7, 7.3],
+    "czech": [48.4, 51.0, 11.4, 19.4],
+    "suisse": [45.5, 48.0,5.8, 10.6]
+}
 
 def generate_grid_centers_from_df(df, side_length):
     """
@@ -121,11 +118,12 @@ def run_sp_unit_compilation(
     # Step 1: Generate spatial units and compute SR
     if not CONFIG['gridded']:
         sp_unit_data = run_SR_compilation_ckdtree(
-            df, n_sp_units, area_range, verbose=verbose
+            df, n_sp_units, area_range, max_side_length=CONFIG["max_side_length"], verbose=verbose
         )
     else:
+        # max side length only for ablation study, no need to plot
         sp_unit_data = run_SR_compilation_ckdtree_grid(
-            df, area_range, centers, verbose=verbose, side_attach=CONFIG["side_attach"]
+            df, area_range, centers,verbose=verbose, side_attach=CONFIG["side_attach"]
         ) 
 
     
@@ -135,7 +133,7 @@ def run_sp_unit_compilation(
     
     # Step 3: Extract environmental features
     sp_unit_data, input_feats = run_environmental_features_compilation_parallel(
-        sp_unit_data, env_raster, lc_raster, env_var_names, num_workers=CONFIG["num_workers"], verbose=verbose, test_grid=CONFIG['gridded']
+        sp_unit_data, env_raster, lc_raster, env_var_names, max_side_length=CONFIG["max_side_length"],num_workers=CONFIG["num_workers"], verbose=verbose, test_grid=CONFIG['gridded'], side_attach=CONFIG["side_attach"]
     )
     
     return sp_unit_data, input_feats
@@ -177,7 +175,7 @@ def save_compiled_data(
         "n_samples": len(sp_unit_data),
         "columns": list(sp_unit_data.columns),
         "sr_range": [int(sp_unit_data.sr.min()), int(sp_unit_data.sr.max())],
-        "spunit_area_range": [float(sp_unit_data.sp_unit_area.min()), float(sp_unit_data.sp_unit_area.max())],
+        "res_range": [float(sp_unit_data.resolution.min()), float(sp_unit_data.resolution.max())],
     }
     with open(summary_path, 'w') as f:
         json.dump(summary, f, indent=2)
@@ -265,16 +263,12 @@ if __name__ == "__main__":
     random.seed(CONFIG["random_state"])
     np.random.seed(CONFIG["random_state"])
 
-    use_canada = False
-    gridded = CONFIG['gridded']
-
-    if use_canada:
+    if CONFIG['country'] == 'canada':
         bbox, _bbox = None, None
         if gridded:
-            lat_min, lat_max = 45, 51.3
-            lon_min, lon_max = -72, -58.8
+            lat_min, lat_max, lon_min, lon_max = BBOXES[CONFIG['country']]
             bbox = box(lon_min, lat_min, lon_max, lat_max)
-            _bbox = box(lon_min-1, lat_min-1, lon_max+1, lat_max+1)
+            _bbox = box(lon_min-2, lat_min-2, lon_max+2, lat_max+2)
         print('USING CANADA')
         output_file_path = Path(f"data/empirical_data/canada")
         output_file_path.mkdir(parents=True, exist_ok=True)
@@ -291,17 +285,7 @@ if __name__ == "__main__":
         output_file_path = CONFIG["output_file_path"] #sha
         output_file_path.mkdir(parents=True, exist_ok=True)
 
-        # use czech bounding box (many plots)
-        lat_min, lat_max = 48.4, 51.0
-        lon_min, lon_max = 11.4, 19.4
-
-        # use ned bounding box
-        """lat_min, lat_max = 50.5, 53.8
-        lon_min, lon_max = 2.7, 7.3"""
-
-        # use suisse bounding box
-        """lat_min, lat_max = 45.5, 48.0
-        lon_min, lon_max = 5.8, 10.6"""
+        lat_min, lat_max, lon_min, lon_max = BBOXES[CONFIG['country']]
         
         # Load EVA data (species matrix format)
         logging.info("Loading EVA data...")
@@ -313,8 +297,9 @@ if __name__ == "__main__":
         env_features = EnvironmentalFeatureDataset()
         chelsa_dem_ds, lc_ds = env_features.load(use_cache=True, bbox=box(lon_min-2, lat_min-2, lon_max+2, lat_max+2))
 
-    if gridded:
-        output_file_path = Path(f"data/empirical_data/test_grid/czech")
+    # these are the files used for the country heatmap
+    if CONFIG['gridded']:
+        output_file_path = Path(f"data/empirical_data/test_grid/canada")
         output_file_path.mkdir(parents=True, exist_ok=True)
 
     # Assign spatial folds
@@ -325,73 +310,10 @@ if __name__ == "__main__":
         block_size=CONFIG["block_size"]
     )
 
-    # Quick sanity check
-    print(df[['spatial_split', 'geometry']].head(10))
-    print(df['spatial_split'].value_counts())
-
     logging.info("Generating global prediction grid...")
 
-    GRID_CENTERS = generate_grid_centers_from_df(
-        df,
-        side_length=2 * CONFIG["unit_area_dl"] * CONFIG["side_attach"] + CONFIG["unit_area_dl"]
-    )
-
-    ##
     side = 2 * CONFIG["unit_area_dl"] * CONFIG["side_attach"] + CONFIG["unit_area_dl"]
-
     GRID_CENTERS = generate_grid_centers_from_df(df, side_length=side)
-
-    # ----- convert centers to 5x5 km squares -----
-    half = side / 2
-
-    squares = [
-        box(cx - half, cy - half, cx + half, cy + half)
-        for cx, cy in GRID_CENTERS
-    ]
-
-    grid = gpd.GeoDataFrame(geometry=squares, crs=df.crs)
-
-    # ----- check which squares contain plots -----
-    joined = gpd.sjoin(grid, df[["geometry"]], predicate="contains", how="left")
-
-    grid["has_plot"] = ~joined.index_right.isna().groupby(joined.index).first()
-
-    # fill missing
-    grid["has_plot"] = grid["has_plot"].fillna(False)
-
-    # ----- plotting -----
-    fig, ax = plt.subplots(figsize=(10,10))
-
-    # all squares
-    grid.plot(
-        ax=ax,
-        facecolor="none",
-        edgecolor="lightgray",
-        linewidth=0.5
-    )
-
-    # highlight squares containing plots
-    grid[grid["has_plot"]].plot(
-        ax=ax,
-        facecolor="yellow",
-        edgecolor="black",
-        alpha=0.3
-    )
-
-    # EVA plots colored by fold
-    df.plot(
-        column="spatial_split",
-        cmap="tab10",
-        categorical=True,
-        legend=True,
-        markersize=2,
-        ax=ax
-    )
-
-    ax.set_title("EVA plots + 5x5km grid squares containing plots")
-
-    plt.savefig("debug_grid_plots.png", dpi=300)
-    ##
 
     _GRID_CENTERS = GRID_CENTERS
     _EVA_DF = df

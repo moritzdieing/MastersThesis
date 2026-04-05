@@ -19,7 +19,7 @@ class DataConfig:
     dataset_size: tuple = (30000, 5000)
     threshold_loading: bool = False
     sr_threshold: float = 1.0
-    data_location: str = 'canada'
+    data_location: str = 'czech5x5'
     
 @dataclass
 class TrainingConfig:
@@ -28,5 +28,5 @@ class TrainingConfig:
     patience: int = 5
     epochs: int = 75
     seed: int = 42
-    benchmark: bool = True
-    weibull: bool = False
+    benchmark: bool = False
+    weibull: bool = True

@@ -2,7 +2,7 @@ import torch
 import pytorch_lightning as pl
 
 
-class DeepHillLightningModule(pl.LightningModule):
+class DipsNetLightningModule(pl.LightningModule):
     """
     LightningModule wrapping SameBranchScaleSpeciesRichnessPredictor
     (or benchmark variants).

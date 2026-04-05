@@ -1,5 +1,5 @@
-from DeepHill.config import DataConfig
-from DeepHill.evaluation.compute_metrics import MetricComputer
+from DipsNet.config import DataConfig
+from DipsNet.evaluation.compute_metrics import MetricComputer
 
 from scripts.empirical_data.load_predictions import load_predictions
 

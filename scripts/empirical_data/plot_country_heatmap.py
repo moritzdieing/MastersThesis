@@ -4,12 +4,12 @@ import matplotlib.pyplot as plt
 import geopandas as gpd
 import contextily as cx
 
-from DeepHill.data.empirical_preproc import create_crossval_loaders  
-from DeepHill.model.deephill_model import DeepHillModel
+from DipsNet.data.empirical_preproc import create_crossval_loaders  
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
 from scripts.empirical_data.load_predictions import load_predictions
 
-COUNTRY = "ned"
-CODE = "Netherlands" # Czechia, Netherlands, Canada
+COUNTRY = "canada"
+CODE = "Canada" # Czechia, Netherlands, Canada
 RES = 1
 
 # Canada: EPSG:32198, EPSG:3035
@@ -23,26 +23,52 @@ if __name__ == '__main__':
         .reset_index()
     )
 
-    gdf_avg = gpd.GeoDataFrame(gdf_avg, geometry="geometry", crs="EPSG:3035")
+    gdf_avg = gpd.GeoDataFrame(gdf_avg, geometry="geometry", crs="EPSG:32198") # TODO: change here for canada/europe
 
     # Ensure your gdf is in projected CRS for proper plotting
     gdf = gdf_avg.to_crs(epsg=3857)
 
     # Load Czech border for overlay (same CRS as gdf)
     # Load country (rough boundary)
-    url_country = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson"
-    world = gpd.read_file(url_country)
-    country = world[world.ADMIN == CODE].to_crs(epsg=3857)
+    if COUNTRY == "canada":
+        # Load provinces/states
+        url_provinces = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces.geojson"
+        provinces = gpd.read_file(url_provinces)
 
-    # Load land
-    url_land = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson"
-    land = gpd.read_file(url_land).to_crs(epsg=3857)
+        # Filter to Quebec
+        quebec = provinces[provinces["name"] == "Québec"].to_crs(epsg=3857)
 
-    # Intersect → Netherlands land only (water removed!)
-    country_land = gpd.overlay(country, land, how="intersection")
+        # Load land (to remove water bodies)
+        url_land = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson"
+        land = gpd.read_file(url_land).to_crs(epsg=3857)
 
-    # Clip your grid
-    gdf_clipped = gpd.clip(gdf, country_land)
+        # Intersect Quebec with land layer
+        quebec_land = gpd.overlay(quebec, land, how="intersection")
+
+        # Clip your grid to Quebec
+        gdf_clipped = gpd.clip(gdf, quebec_land)
+    elif COUNTRY == "ned":
+        url_country = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson"
+        world = gpd.read_file(url_country)
+        country = world[world.ADMIN == "Netherlands"].to_crs(epsg=3857)
+
+        # Skip the land intersection — use the admin boundary as-is
+        # This keeps inland waters like Markermeer inside the clip region
+        gdf_clipped = gpd.clip(gdf, country)
+    else:
+        url_country = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson"
+        world = gpd.read_file(url_country)
+        country = world[world.ADMIN == CODE].to_crs(epsg=3857)
+
+        # Load land
+        url_land = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson"
+        land = gpd.read_file(url_land).to_crs(epsg=3857)
+
+        # Intersect → Netherlands land only (water removed!)
+        country_land = gpd.overlay(country, land, how="intersection")
+
+        # Clip your grid
+        gdf_clipped = gpd.clip(gdf, country_land)
 
     # Keep only European part via bounding box
     # xmin, ymin = -1e6, 6e6
@@ -55,12 +81,21 @@ if __name__ == '__main__':
 
     # --- Plot ---
     fig, ax = plt.subplots(figsize=(10, 12))
+    plt.rcParams.update({
+        "font.size": 14,
+        "axes.titlesize": 15,
+        "axes.labelsize": 14,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
+        "legend.fontsize": 13
+    })
 
+    # TODO: change here aswell:
     # netherlands: 1750 (start 250, interval 250)
     # czech: 2250
     # canada: 200 (start 100, interval 50)
-    vmax = 1750
-    ticks = np.arange(250, vmax, 250)  # interval = 5 (adjust as needed)
+    vmax = 150
+    ticks = np.arange(50, vmax, 50) 
 
     # Plot 5x5 km squares
     gdf_clipped.plot(
@@ -80,11 +115,11 @@ if __name__ == '__main__':
     # gdf_border.boundary.plot(ax=ax, edgecolor="black", linewidth=1.2)
 
     # Add basemap
-    cx.add_basemap(ax, crs=gdf.crs, source=cx.providers.CartoDB.Positron)#, source=cx.providers.CartoDB.PositronNoLabels)
+    # cx.add_basemap(ax, crs=gdf.crs, source=cx.providers.CartoDB.Positron)#, source=cx.providers.CartoDB.PositronNoLabels)
 
     # Styling
     ax.set_axis_off()
-    ax.set_title(f"Resolution {RES}x{RES}km", fontsize=14, pad=12)
+    ax.set_title(f"Resolution {RES}x{RES}km", fontsize=15, pad=12)
     plt.tight_layout()
 
     # Save figure

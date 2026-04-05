@@ -3,14 +3,14 @@ import torch
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 
-from DeepHill.training.lightning_module import DeepHillLightningModule
-from DeepHill.data.lightning_datamodule import CrossValDataModule
+from DipsNet.training.lightning_module import DipsNetLightningModule
+from DipsNet.data.lightning_datamodule import CrossValDataModule
 
     
 def run_training(model, device, train_loaders, val_loaders, test_loaders, train_config, data_config, model_folder, filename, fold):
     
     pl.seed_everything(train_config.seed, workers=True)
-    lit_model = DeepHillLightningModule(model=model, lr=train_config.lr, weight_decay=train_config.weight_decay)
+    lit_model = DipsNetLightningModule(model=model, lr=train_config.lr, weight_decay=train_config.weight_decay)
     model_checkpoint, early_stopping = define_callbacks(train_config, data_config, model_folder, filename, fold)
     datamodule = CrossValDataModule(
         train_dataset=train_loaders[fold].dataset,

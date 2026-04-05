@@ -1,7 +1,7 @@
 import torch
 
-from DeepHill.config import DataConfig
-from DeepHill.evaluation.metrics_to_boxplot import seaborn_boxplot_metric
+from DipsNet.config import DataConfig
+from DipsNet.evaluation.metrics_to_boxplot import seaborn_boxplot_metric
 
 from scripts.utils import get_folder_path
 

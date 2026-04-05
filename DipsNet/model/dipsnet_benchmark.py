@@ -1,11 +1,11 @@
 import torch
 import torch.nn as nn
 
-from DeepHill.model.hill_decoder import HillDecoder
-from DeepHill.model.multibranch_encoder import MultipleBranchEncoder
-from DeepHill.model.performance_tuner import FiLM, CalibratedHead
+from DipsNet.model.hill_decoder import HillDecoder
+from DipsNet.model.multibranch_encoder import MultipleBranchEncoder
+from DipsNet.model.performance_tuner import FiLM, CalibratedHead
     
-class DeepHillModel(nn.Module):
+class DIPSnetBenchmark(nn.Module):
     
     def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, *args, **kwargs):
         super().__init__(*args, **kwargs)

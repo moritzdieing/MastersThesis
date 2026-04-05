@@ -131,6 +131,7 @@ def compute_single_square_stats_ckdtree(
     
     return observed_area, sp_unit_area, sr, geom
 
+
 def run_SR_compilation_ckdtree_grid(
     df: gpd.GeoDataFrame,
     unit_area: int,
@@ -139,6 +140,7 @@ def run_SR_compilation_ckdtree_grid(
     side_attach: int = 2, # gen 5x5km samples
     random_state: int = 42,
 ) -> gpd.GeoDataFrame:
+    # Only for plotting. Uses prev. generated centers
     minx, miny, maxx, maxy = df.total_bounds
     coords = np.column_stack((df.geometry.x, df.geometry.y))
     obs_areas = df['area_m2'].values
@@ -215,6 +217,7 @@ def run_SR_compilation_ckdtree(
     df: gpd.GeoDataFrame,
     n_sp_units: int,
     unit_area: int,
+    max_side_length: int,
     verbose: bool = True,
     random_state: int = 42,
 ) -> gpd.GeoDataFrame:
@@ -270,12 +273,7 @@ def run_SR_compilation_ckdtree(
         center_idx = rng.integers(0, n_plots)
         center_coords = coords[center_idx]
         
-        # Sample area from log-uniform distribution
-        # TODO: adapt here to not have fully random shapes (model handels this with resolution parameter)
-        side_attach = rng.integers(13) # 0 to twelve, side lengths added to middle square
-        
-        # fix side once to only generate of same side length
-        # side_attach = 2 # creates 5x5km plots
+        side_attach = rng.integers(max_side_length / 2 + 1) # 0 to twelve, side lengths added to middle square
         half_length = side_attach * unit_area + unit_area / 2
         
         # Compute stats for this spatial unit
@@ -291,10 +289,9 @@ def run_SR_compilation_ckdtree(
         
         # Store results
         observed_areas[i] = obs_area # basically sampling rate/effort
-        sp_unit_areas[i] = 25000**2 # complete area/full zoom for all the features
+        sp_unit_areas[i] = (max_side_length * unit_area)**2 # complete area/full zoom for all the features
         zoom_areas[i] = zoom_area # the zoomed in area
-        # TODO: notice this when regenerating plots
-        resolutions[i] = np.sqrt(zoom_area) / 25000 # the resolution parameter for the model
+        resolutions[i] = np.sqrt(zoom_area) / (max_side_length * unit_area) # the resolution parameter for the model
         srs[i] = sr # the species richness for the given input
         geometries.append(geom)
     
@@ -350,7 +347,6 @@ if __name__ == "__main__":
     
     # Test 2: Small-scale compilation (streaming approach)    
     n_test_sp_units = 50
-    # TODO: for my approach: define not an area range but unit area which correspons to a 1x1 array shape
     area_range = (1e4, 1e8)  # Smaller range for quick test
     unit_area = 1e3
     
@@ -362,7 +358,6 @@ if __name__ == "__main__":
         random_state=42,
     )
     
-    # TODO: divide observed area by unit area to get sampling rate
     print(test_gdf.dtypes)
     print(test_gdf[['sp_unit_area']][:10])
     print(test_gdf[['zoom_area']][:10])

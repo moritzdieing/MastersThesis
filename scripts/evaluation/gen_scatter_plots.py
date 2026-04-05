@@ -1,5 +1,5 @@
-from DeepHill.config import DataConfig
-from DeepHill.evaluation.scatter_results import ScatterPlotter
+from DipsNet.config import DataConfig
+from DipsNet.evaluation.scatter_results import ScatterPlotter
 
 from scripts.evaluation.load_predictions import load_predictions
 

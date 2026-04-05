@@ -131,7 +131,9 @@ def run_environmental_features_compilation_parallel(
     env_var_names: list,
     num_workers: int = 4,
     verbose: bool = True,
-    test_grid: bool = False
+    test_grid: bool = False,
+    max_side_length: int = 25,
+    side_attach: int = 12
 ) -> gpd.GeoDataFrame:
     """
     Compute environmental feature statistics for each spatial unit using parallel processing.
@@ -166,7 +168,7 @@ def run_environmental_features_compilation_parallel(
         lc_cols = [f"lc_frac_{i}" for i in range(num_lc_classes)]
     
     # Generate column names
-    side_length_km = 25
+    side_length_km = max_side_length
     env_feature_cols = raster_env_vars #+ [f"std_{v}" for v in raster_env_vars]
     
     # Pre-allocate arrays for results
@@ -184,7 +186,7 @@ def run_environmental_features_compilation_parallel(
         env_feature_stats = compute_polygon_env_feature_stats(bounds, env_raster, raster_env_vars)
         
         # Drop tile if shape is wrong
-        if env_feature_stats.shape[:2] != (25, 25):
+        if env_feature_stats.shape[:2] != (max_side_length, max_side_length):
             return idx, None, None
 
         lc_stats = None
@@ -220,7 +222,7 @@ def run_environmental_features_compilation_parallel(
 
     # for test grid: impute for better plots, drop if center is too much ocean
     if test_grid:
-        center_size = 25
+        center_size = min(2 * side_attach + 3, 25)  
         half = center_size // 2
         center = env_feature_results[:, 12-half:12+half+1, 12-half:12+half+1, :]
         channel_all_nan = np.isnan(center).all(axis=(1, 2))  # (N, 7)
@@ -267,9 +269,7 @@ if __name__ == "__main__":
         "bio4",
         "rsds_1981-2010_range_V.2.1",
         "bio12",
-        "bio15",
-        #"elevation",
-        #"landcover",
+        "bio15"
     ]
 
     n_test_sp_units = 2000
@@ -289,7 +289,6 @@ if __name__ == "__main__":
     
     env_features = EnvironmentalFeatureDataset(canada=False)
     env_ds, lc_ds = env_features.load(use_cache=True, bbox=box(lon_min-1, lat_min-1, lon_max+1, lat_max+1))
-    #env_ds, lc_ds = env_features.load(use_cache=True)
     print(list(env_var_names))
     print(env_ds)
 

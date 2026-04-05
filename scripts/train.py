@@ -3,14 +3,14 @@ os.environ["CUDA_VISIBLE_DEVICES"] = "3"
 
 import torch
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
-from DeepHill.data.preprocessing import create_crossval_loaders
-from DeepHill.model.deephill_model import DeepHillModel
-from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
-from DeepHill.model.benchmark_model import BenchmarkMLP
-from DeepHill.training.training import run_training
-from DeepHill.training.lightning_module import DeepHillLightningModule
-from DeepHill.model.benchmark_weibull import BenchmarkWeibull
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.data.preprocessing import create_crossval_loaders
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
+from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.benchmark_model import BenchmarkMLP
+from DipsNet.training.training import run_training
+from DipsNet.training.lightning_module import DipsNetLightningModule
+from DipsNet.model.benchmark_weibull import BenchmarkWeibull
 
 from scripts.utils import get_folder_path
 
@@ -51,18 +51,17 @@ if __name__ == "__main__":
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
             model_folder = f'models{sr_folder}/weibullEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-            model = DeepHillWeibullModel(
+            model = DIPSnet(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
-                shift_scale=not data_cfg.sr_grid
             )
         else:
             train_cfg.lr = 5e-4
             train_cfg.patience = 5
             model_folder = f'models{sr_folder}/modelEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-            model = DeepHillModel(
+            model = DIPSnetBenchmark(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,

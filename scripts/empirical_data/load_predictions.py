@@ -3,13 +3,13 @@ import torch
 import geopandas as gpd
 import pandas as pd
 
-from DeepHill.config import DataConfig, ModelConfig, TrainingConfig
-from DeepHill.data.empirical_preproc import create_crossval_loaders
-from DeepHill.model.deephill_model import DeepHillModel
-from DeepHill.model.deephill_weibull_model import DeepHillWeibullModel
-from DeepHill.model.benchmark_model import BenchmarkMLP
-from DeepHill.training.lightning_module import DeepHillLightningModule
-from DeepHill.evaluation.evaluate_model import evaluate_single_model
+from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
+from DipsNet.data.empirical_preproc import create_crossval_loaders
+from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
+from DipsNet.model.dipsnet_model_model import DIPSnet
+from DipsNet.model.benchmark_model import BenchmarkMLP
+from DipsNet.training.lightning_module import DipsNetLightningModule
+from DipsNet.evaluation.evaluate_model import evaluate_single_model
 
 from scripts.utils import get_folder_path
 
@@ -51,18 +51,17 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
             filename = 'deep-hill-best-model'
             if train_cfg.weibull:
                 model_folder = f'weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-                model = DeepHillWeibullModel(
+                model = DIPSnet(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
                     blocks=model_cfg.dec_blocks,
                     outputs=train_cfg.outputs,
-                    shift_scale=False, # TODO: ALSO CHANGE BACK 
                     evaluate=evaluate
                 )
             else:
                 model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
-                model = DeepHillModel(
+                model = DIPSnetBenchmark(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
@@ -70,7 +69,7 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
                     outputs=train_cfg.outputs
                 )
         best_model_path = f'results/emp_models/v2/{data_cfg.data_location}/{model_folder}/fold_{fold}/{filename}.ckpt'
-        lit_model = DeepHillLightningModule.load_from_checkpoint(
+        lit_model = DipsNetLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,
             model=model,
             lr=train_cfg.lr, weight_decay=train_cfg.weight_decay
