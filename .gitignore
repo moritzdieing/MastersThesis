@@ -14,6 +14,19 @@ stdout/
 *.parquet
 .DS_Store
 *.gpkg
+results/
+
+# dont push all scripts
+scripts/
+!scripts/utils.py
+!scripts/train.py
+!scripts/train_sr_thresh.py
+!scripts/evaluate/load_predictions.py
+!scripts/evaluate/compute_metrics.py
+!scripts/evaluate/gen_scatter_plots.py
+!scripts/empirical_data/train.py
+!scripts/empirical_data/load_predictions.py
+
 
 # Python-generated files
 __pycache__/

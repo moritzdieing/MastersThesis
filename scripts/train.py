@@ -1,6 +1,4 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "3"
-
 import torch
 
 from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
