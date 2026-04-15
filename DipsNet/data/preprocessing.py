@@ -6,10 +6,11 @@ from torch.utils.data import DataLoader
 
 from DipsNet.data.datasets import HillDataset
 
-def transform_labels(labels: np.ndarray):
+def transform_labels(labels: np.ndarray, mean=None, std=None):
     labels = np.log(labels + 1.0)
-    mean = labels.mean(axis=0)
-    std = labels.std(axis=0)
+    if mean is None:
+        mean = labels.mean(axis=0)
+        std = labels.std(axis=0)
     return (labels - mean) / std, mean, std
 
 def transform_features(train, sr, sr_grid, feat_scaler=None, sr_scaler=None, sr_threshold=1.0):
@@ -40,12 +41,14 @@ def generate_selectors(vary_resolution: bool, dataset_size: tuple):
     
 def create_datasets(train_path: str, test_path: str, train_selectors: np.ndarray, test_selectors: np.ndarray, sr_grid: bool, sr_threshold: float):
     X_train, y_train = load_h5(train_path)
-    X_test, y_test = load_h5(test_path)
-        
-    y_train[:,:,:-1], mean, std = transform_labels(y_train[:,:,:-1])
+    X_test, y_test = load_h5(test_path)  
     
     X_train, X_val, y_train, y_val, sel_train, sel_val = train_test_split(X_train, y_train, train_selectors, test_size=1/6, random_state=42)
     
+    y_train[:,:,:-1], mean, std = transform_labels(y_train[:,:,:-1])
+    y_val[:,:,:-1], _, _ = transform_labels(y_val[:,:,:-1], mean, std)
+    y_test[:,:,:-1], _, _ = transform_labels(y_test[:,:,:-1], mean, std)
+
     X_train, y_train[:,:,-1], feat_scaler, sr_scaler = transform_features(X_train, y_train[:,:,-1], sr_grid, sr_threshold=sr_threshold)
     X_val, y_val[:,:,-1], _, _ = transform_features(X_val, y_val[:,:,-1], sr_grid, feat_scaler, sr_scaler)
     X_test, y_test[:,:,-1], _, _ = transform_features(X_test, y_test[:,:,-1], sr_grid, feat_scaler, sr_scaler)

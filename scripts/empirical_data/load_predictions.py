@@ -27,7 +27,7 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
     data_cfg.empirical_data = True
 
     # have this currently
-    train_cfg.outputs = 1
+    train_cfg.outputs = 3
 
     if data_location is not None:
         data_cfg.data_location = data_location
@@ -57,7 +57,8 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
                     dec_hidden_dim=model_cfg.dec_hidden_dim,
                     blocks=model_cfg.dec_blocks,
                     outputs=train_cfg.outputs,
-                    evaluate=evaluate
+                    evaluate=evaluate,
+                    num_branches=10
                 )
             else:
                 model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
@@ -68,7 +69,7 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
                     blocks=model_cfg.dec_blocks,
                     outputs=train_cfg.outputs
                 )
-        best_model_path = f'results/emp_models/v2/{data_cfg.data_location}/{model_folder}/fold_{fold}/{filename}.ckpt'
+        best_model_path = f'results/emp_models/3d/{data_cfg.data_location}/{model_folder}/fold_{fold}/{filename}.ckpt'
         lit_model = DipsNetLightningModule.load_from_checkpoint(
             checkpoint_path=best_model_path,
             model=model,
@@ -79,10 +80,14 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
         targets.append(t)
 
         if add_to_metadata:
+            #p1, t1 = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], 1, empirical_data=data_cfg.empirical_data)
+            #p2, t2 = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], 2, empirical_data=data_cfg.empirical_data)
             metadata_path = f'data/empirical_data/{overwrite_location}/fold_{fold}_test.parquet'
             metadata = gpd.read_parquet(metadata_path)
 
             metadata["pred_sr"] = p
+            #metadata["pred_h1"] = p1
+            #metadata["pred_h2"] = p2
             metadata["target_sr"] = t
             metadata["fold"] = fold
             spatial_predictions.append(metadata)
@@ -95,5 +100,5 @@ def load_predictions(hill_alpha=0, overwrite_location=None, data_location=None, 
         return predictions, targets, spatial_predictions
     else:
         # only in this case to make sure it is always in the emp folder
-        model_folder = f'emp_models/v2/{data_cfg.data_location}/{model_folder}'
+        model_folder = f'emp_models/3d/{data_cfg.data_location}/{model_folder}'
         return predictions, targets, model_folder

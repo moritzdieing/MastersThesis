@@ -1,6 +1,8 @@
 import os
 import torch
 
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
 from DipsNet.config import DataConfig, ModelConfig, TrainingConfig
 from DipsNet.data.preprocessing import create_crossval_loaders
 from DipsNet.model.dipsnet_benchmark import DIPSnetBenchmark
@@ -44,11 +46,11 @@ if __name__ == "__main__":
             model_folder = f'models{sr_folder}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = BenchmarkMLP()
     else:
-        train_cfg.lr = 5e-4
+        train_cfg.lr = 1e-3
         train_cfg.patience = 5
         filename = 'deep-hill-best-model'
         if train_cfg.weibull:
-            model_folder = f'models{sr_folder}/weibullEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'models{sr_folder}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DIPSnet(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -56,9 +58,9 @@ if __name__ == "__main__":
                 blocks=model_cfg.dec_blocks,
             )
         else:
-            train_cfg.lr = 5e-4
+            train_cfg.lr = 1e-3
             train_cfg.patience = 5
-            model_folder = f'models{sr_folder}/modelEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'models{sr_folder}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DIPSnetBenchmark(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,

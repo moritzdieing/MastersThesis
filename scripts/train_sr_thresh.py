@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "2"
+os.environ["CUDA_VISIBLE_DEVICES"] = "4"
 
 import torch
 
@@ -46,19 +46,19 @@ if __name__ == "__main__":
             train_cfg.lr = 1e-3
             train_cfg.patience = 5
             if train_cfg.weibull:
-                model_folder = f'sr_models/v2/benchmarkWeib_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model_folder = f'sr_models/v1/benchmarkWeib_{get_folder_path(data_cfg, train_cfg.benchmark)}'
                 filename = f'mlp-benchmark-sr-thresh{sr_thresh}'
                 model = BenchmarkWeibull()            
             else:
-                model_folder = f'sr_models/v2/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model_folder = f'sr_models/v1/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
                 filename = f'mlp-benchmark-sr-thresh{sr_thresh}'
                 model = BenchmarkMLP()
         else:
             filename = f'deep-hill-best-model-sr-thresh{sr_thresh}'
             if train_cfg.weibull:
-                train_cfg.lr = 5e-4
+                train_cfg.lr = 1e-3
                 train_cfg.patience = 5
-                model_folder = f'sr_models/v3/weibull_{get_folder_path(data_cfg, False)}'
+                model_folder = f'sr_models/v1/weibull_{get_folder_path(data_cfg, False)}'
                 model = DIPSnet(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -66,9 +66,9 @@ if __name__ == "__main__":
                     blocks=model_cfg.dec_blocks,
                 )
             else:
-                train_cfg.lr = 5e-4
+                train_cfg.lr = 1e-3
                 train_cfg.patience = 5
-                model_folder = f'sr_models/v3/model_{get_folder_path(data_cfg, False)}'
+                model_folder = f'sr_models/v1/model_{get_folder_path(data_cfg, False)}'
                 model = DIPSnetBenchmark(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,

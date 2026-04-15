@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "2"
+os.environ["CUDA_VISIBLE_DEVICES"] = "3"
 
 import torch
 
@@ -26,7 +26,7 @@ if __name__ == "__main__":
     data_cfg.vary_resolution = True
 
     # have this currently
-    model_cfg.outputs = 1
+    model_cfg.outputs = 3
 
     train_loaders, val_loaders, test_loaders, test_stats = create_crossval_loaders(
         data_cfg.folds, 
@@ -38,7 +38,7 @@ if __name__ == "__main__":
     if train_cfg.benchmark:
         train_cfg.lr = 1e-3
         train_cfg.patience = 5
-        model_folder = f'emp_models/v2/{data_cfg.data_location}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+        model_folder = f'emp_models/3d/{data_cfg.data_location}/benchmark_{get_folder_path(data_cfg, train_cfg.benchmark)}'
         filename = 'mlp-benchmark'
         model = BenchmarkMLP(outputs=model_cfg.outputs)
     else:
@@ -47,19 +47,20 @@ if __name__ == "__main__":
             # for eva with 5e-4 and 5
             # canada with 2e-3 and 7
             train_cfg.lr = 5e-4
-            train_cfg.patience = 5
-            model_folder = f'emp_models/v2/{data_cfg.data_location}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            train_cfg.patience = 7
+            model_folder = f'emp_models/3d/{data_cfg.data_location}/weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DIPSnet(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,
                 dec_hidden_dim=model_cfg.dec_hidden_dim,
                 blocks=model_cfg.dec_blocks,
                 outputs=model_cfg.outputs,
+                num_branches=10
             )
         else:
-            train_cfg.lr = 5e-4
+            train_cfg.lr = 1e-3
             train_cfg.patience = 5
-            model_folder = f'emp_models/v2/{data_cfg.data_location}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+            model_folder = f'emp_models/3d/{data_cfg.data_location}/model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
             model = DIPSnetBenchmark(
                 in_channels=model_cfg.in_channels,
                 enc_hidden_dim=model_cfg.enc_hidden_dim,

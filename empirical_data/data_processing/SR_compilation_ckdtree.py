@@ -17,6 +17,36 @@ from scipy.spatial import cKDTree
 from data_processing.utils_eva import EVADataset
 
 
+def np_power_zero0(base, exp):
+    """Power function that returns 0 where base is 0 (mirrors jnp_power_zero0)."""
+    return np.where(base != 0, np.power(base, exp, where=(base != 0)), 0)
+
+def compute_hill_diversity_np(species_present_counts, alpha):
+    """
+    Compute Hill diversity index for a given alpha using NumPy.
+    
+    species_present_counts: 1D array of species abundances (counts across selected plots)
+    alpha: Hill number order (0=richness, 1=Shannon, 2=Simpson)
+    """
+    normalizer = np.sum(species_present_counts)
+    if normalizer == 0:
+        return 0.0
+    
+    relative_counts = species_present_counts / normalizer
+
+    if alpha == 1:
+        # Shannon: exp(-sum(p * log(p)))
+        log_rel = np.where(relative_counts > 0, np.log(relative_counts), 0)
+        temp_sum = np.sum(relative_counts * log_rel)
+        block_sum = np.sum(np_power_zero0(relative_counts, 0))  # D_0 guard
+        return float(np.exp(-temp_sum)) if block_sum > 0 else 0.0
+    else:
+        compute_alpha = alpha  # alpha != 1 here
+        block_scaled = np_power_zero0(relative_counts, compute_alpha)
+        block_sum = np.sum(block_scaled)
+        return float(np.power(block_sum, 1.0 / (1 - alpha))) if block_sum > 0 else 0.0
+
+
 def generate_grid_centers(bounds, side_length):
     minx, miny, maxx, maxy = bounds
     
@@ -70,7 +100,7 @@ def compute_single_square_stats_ckdtree(
     
     if not indices_in_ball:
         geom = box(minx, miny, maxx, maxy)
-        return 0.0, (2 * half_length) ** 2, 0, geom
+        return 0.0, (2 * half_length) ** 2, 0, 0, 0, geom
         
     # Filter points to be within the square box
     indices_in_ball = np.array(indices_in_ball)
@@ -89,7 +119,7 @@ def compute_single_square_stats_ckdtree(
     if num_plots_in_box == 0:
         # No plots found - return zero values
         geom = box(minx, miny, maxx, maxy)
-        return 0.0, (2 * half_length) ** 2, 0, geom
+        return 0.0, (2 * half_length) ** 2, 0, 0, 0, geom
     
     # Subsample: sample log-uniform number of plots from those in box
     # Sample between 1 and num_plots_in_box (log-uniform)
@@ -109,27 +139,33 @@ def compute_single_square_stats_ckdtree(
     # Compute species richness: union of species across selected plots
     # More memory efficient: iterate if matrix is large
     if species_matrix.shape[0] > 10000:
-        # For large matrices, compute union iteratively to save memory
-        species_present = np.zeros(species_matrix.shape[1], dtype=bool)
+        species_counts = np.zeros(species_matrix.shape[1], dtype=np.int64)
         for idx in selected_indices:
-            species_present |= species_matrix[idx]
-        sr = np.sum(species_present)
+            species_counts += species_matrix[idx]
     else:
-        # For smaller matrices, vectorize
-        species_present = np.any(species_matrix[selected_indices], axis=0)
-        sr = np.sum(species_present)
-    
+        species_counts = np.sum(species_matrix[selected_indices], axis=0)
+
+    # Species richness (Hill α=0): count of species with at least one occurrence
+    sr = int(np.sum(species_counts > 0))
+
+    # Hill α=1 (Shannon) and α=2 (Simpson) — only over present species
+    present_mask = species_counts > 0
+    present_counts = species_counts[present_mask].astype(float)
+
+    h1 = compute_hill_diversity_np(present_counts, alpha=1)
+    h2 = compute_hill_diversity_np(present_counts, alpha=2)
+
     # Compute observed area (sum of areas of selected plots)
     observed_area = np.sum(obs_areas[selected_indices])
-    
+
     # Compute sp_unit_area (square area)
     sp_unit_area = (2.0 * half_length) ** 2
     sp_unit_area = max(sp_unit_area, observed_area)
-    
+
     # Create geometry
     geom = box(minx, miny, maxx, maxy)
-    
-    return observed_area, sp_unit_area, sr, geom
+
+    return observed_area, sp_unit_area, sr, h1, h2, geom
 
 
 def run_SR_compilation_ckdtree_grid(
@@ -163,12 +199,14 @@ def run_SR_compilation_ckdtree_grid(
     zoom_areas = np.empty(n_sp_units, dtype=np.float64)
     resolutions = np.empty(n_sp_units, dtype=np.float64)
     srs = np.empty(n_sp_units, dtype=np.int32)
+    h1s = np.empty(n_sp_units, dtype=np.int32)
+    h2s = np.empty(n_sp_units, dtype=np.int32)
     geometries = []
     
     logging.info(f"Generating {n_sp_units} spatial units...")
     for i, center_coords in enumerate(tqdm(centers)):
 
-        obs_area, zoom_area, sr, geom = compute_single_square_stats_ckdtree(
+        obs_area, zoom_area, sr, h1, h2, geom = compute_single_square_stats_ckdtree(
             center_coords,
             half_length,
             kdtree,
@@ -181,8 +219,10 @@ def run_SR_compilation_ckdtree_grid(
         observed_areas[i] = obs_area
         sp_unit_areas[i] = 25000**2
         zoom_areas[i] = zoom_area
-        resolutions[i] = zoom_area / 25000**2
+        resolutions[i] = np.sqrt(zoom_area) / (25 * unit_area) #zoom_area / 25000**2
         srs[i] = sr
+        h1s[i] = h1
+        h2s[i] = h2
         geometries.append(geom)
     
         # Create GeoDataFrame
@@ -193,6 +233,8 @@ def run_SR_compilation_ckdtree_grid(
             "zoom_area": zoom_areas,
             "resolution": resolutions,
             "sr": srs,
+            "h1": h1s,
+            "h2": h2s
         },
         geometry=geometries,
     )
@@ -258,6 +300,8 @@ def run_SR_compilation_ckdtree(
     zoom_areas = np.empty(n_sp_units, dtype=np.float64)
     resolutions = np.empty(n_sp_units, dtype=np.float64)
     srs = np.empty(n_sp_units, dtype=np.int32)
+    h1s = np.empty(n_sp_units, dtype=np.int32)
+    h2s = np.empty(n_sp_units, dtype=np.int32)
     geometries = []
     
     logging.info(f"Generating {n_sp_units} spatial units...")
@@ -274,10 +318,11 @@ def run_SR_compilation_ckdtree(
         center_coords = coords[center_idx]
         
         side_attach = rng.integers(max_side_length / 2 + 1) # 0 to twelve, side lengths added to middle square
+        # side_attach = 2 # for 5x5
         half_length = side_attach * unit_area + unit_area / 2
         
         # Compute stats for this spatial unit
-        obs_area, zoom_area, sr, geom = compute_single_square_stats_ckdtree(
+        obs_area, zoom_area, sr, h1, h2, geom = compute_single_square_stats_ckdtree(
             center_coords,
             half_length,
             kdtree,
@@ -293,6 +338,8 @@ def run_SR_compilation_ckdtree(
         zoom_areas[i] = zoom_area # the zoomed in area
         resolutions[i] = np.sqrt(zoom_area) / (max_side_length * unit_area) # the resolution parameter for the model
         srs[i] = sr # the species richness for the given input
+        h1s[i] = h1
+        h2s[i] = h2
         geometries.append(geom)
     
     # Create GeoDataFrame
@@ -303,6 +350,8 @@ def run_SR_compilation_ckdtree(
             "zoom_area": zoom_areas,
             "resolution": resolutions,
             "sr": srs,
+            "h1": h1s,
+            "h2": h2s
         },
         geometry=geometries,
     )

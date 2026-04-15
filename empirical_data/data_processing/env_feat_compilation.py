@@ -168,7 +168,7 @@ def run_environmental_features_compilation_parallel(
         lc_cols = [f"lc_frac_{i}" for i in range(num_lc_classes)]
     
     # Generate column names
-    side_length_km = max_side_length
+    side_length_km = 25
     env_feature_cols = raster_env_vars #+ [f"std_{v}" for v in raster_env_vars]
     
     # Pre-allocate arrays for results
@@ -186,7 +186,7 @@ def run_environmental_features_compilation_parallel(
         env_feature_stats = compute_polygon_env_feature_stats(bounds, env_raster, raster_env_vars)
         
         # Drop tile if shape is wrong
-        if env_feature_stats.shape[:2] != (max_side_length, max_side_length):
+        if env_feature_stats.shape[:2] != (25, 25):
             return idx, None, None
 
         lc_stats = None

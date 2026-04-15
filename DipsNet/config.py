@@ -19,14 +19,14 @@ class DataConfig:
     dataset_size: tuple = (30000, 5000)
     threshold_loading: bool = False
     sr_threshold: float = 1.0
-    data_location: str = 'czech5x5'
+    data_location: str = 'czech3d'
     
 @dataclass
 class TrainingConfig:
     lr: float = 1e-4
     weight_decay: float = 1e-4
     patience: int = 5
-    epochs: int = 75
+    epochs: int = 50
     seed: int = 42
     benchmark: bool = False
     weibull: bool = True

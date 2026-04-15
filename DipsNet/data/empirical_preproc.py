@@ -36,10 +36,13 @@ def load_data(path: str):
     with h5py.File(path + '_features.h5', "r") as f:
         X = f["input_feats"][:]
     metadata = gpd.read_parquet(path + '.parquet')
-    y = metadata['sr'].values
+    y1 = metadata['sr'].values
+    y2 = metadata['h1'].values
+    y3 = metadata['h2'].values
     resolution = metadata['resolution'].values
     sampling_rate = metadata['observed_area'].values
-    return X, resolution, sampling_rate, y
+    Y = np.stack([y1, y2, y3], axis=-1)[:, None, :]
+    return X, resolution, sampling_rate, Y
 
 def load_fold_data(fold: int, data_location: str, weibull: bool, overwrite_location=None, center_crop=None):
     base_path = f'data/empirical_data/{data_location}/fold_{fold}_'

@@ -24,10 +24,13 @@ class MetricComputer():
         rmse = np.sqrt(mse)
         mae = np.mean(np.abs(residuals))
         
-        mask = targets != 0
+        mask = targets < eps
         masked_res = residuals[mask]
         masked_targ = targets[mask]
-        mape = np.mean(np.abs(masked_res) / (np.abs(masked_targ) + eps)) * 100.0
+        wmape = (
+            np.sum(np.abs(residuals)) /
+            (np.sum(np.abs(targets)) + eps)
+        ) * 100.0
         
         explained_var = 1.0 - np.var(residuals) / (np.var(targets) + eps)
 
@@ -35,7 +38,7 @@ class MetricComputer():
             'mse': float(mse),
             'rmse': float(rmse),
             'mae': float(mae),
-            'mape': float(mape),
+            'wmape': float(wmape),
             'expl_var': float(explained_var)
         }
         

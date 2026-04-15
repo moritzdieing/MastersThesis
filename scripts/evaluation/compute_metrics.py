@@ -11,5 +11,6 @@ if __name__ == "__main__":
     metric_computer = MetricComputer(predictions, targets, model_folder, data_cfg.folds, hill_alpha)
     for fold in range(data_cfg.folds):
         metric_computer.compute_fold_metrics(fold)
-    metric_computer.compute_complete_metrics()   
+    metric_computer.compute_complete_metrics()  
+    print('Done!') 
     

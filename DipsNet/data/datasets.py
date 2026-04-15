@@ -31,12 +31,13 @@ class HillDataset(Dataset):
     return sample, sampling_rate, res, label
 
 class EmpricalDataset(Dataset):
-  def __init__(self, X: np.ndarray, Y: np.ndarray, res: np.ndarray, sr: np.ndarray, center_crop: int | None = None):
+  def __init__(self, X: np.ndarray, Y: np.ndarray, res: np.ndarray, sr: np.ndarray, center_crop: int | None = None, hill_alpha: Optional[int] = None):
     self.data = X.transpose(0,3,1,2)
-    self.labels = Y
+    self.labels = Y # (N,1,3)
     self.res = res
     self.sr = sr
     self.center_crop = center_crop
+    self.hill_alpha = hill_alpha
 
   def __len__(self):
     return len(self.data)
@@ -49,8 +50,13 @@ class EmpricalDataset(Dataset):
       top  = (h - self.center_crop) // 2
       left = (w - self.center_crop) // 2
       sample = sample[:, top:top + self.center_crop, left:left + self.center_crop]
+    
+    label = self.labels[idx, 0, :]
 
-    label = torch.tensor([self.labels[idx]], dtype=torch.float32)
+    if self.hill_alpha is not None:
+      label = label[self.hill_alpha : self.hill_alpha + 1]
+
+    label = torch.from_numpy(label).float()
     res = torch.tensor(self.res[idx], dtype=torch.float32)
     sr = torch.tensor(self.sr[idx], dtype=torch.float32)
     

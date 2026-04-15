@@ -8,14 +8,14 @@ from DipsNet.model.performance_tuner import FiLM, CalibratedHead
 
 class DIPSnet(nn.Module):
 
-    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, evaluate=False, *args, **kwargs):
+    def __init__(self, in_channels=7, enc_hidden_dim=128, dec_hidden_dim=64, blocks=2, outputs=3, num_branches=10, evaluate=False, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.num_labels = outputs
         self.evaluate = evaluate
         self.sampling_embed = FiLM(1, enc_hidden_dim)
-        self.encoder = MultipleBranchEncoder(hidden_dim=enc_hidden_dim, num_branches=10)
-        self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2)
-        self.calibration = nn.ModuleList([CalibratedHead(dec_hidden_dim, 4) for _ in range(self.num_labels)])
+        self.encoder = MultipleBranchEncoder(hidden_dim=enc_hidden_dim, num_branches=num_branches)
+        self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2, outputs=outputs*4)
+        self.calibration = CalibratedHead(4)
 
     def forward(self, x, sampling_rate, resolution):
         x = self.encoder(x, resolution)
@@ -27,7 +27,7 @@ class DIPSnet(nn.Module):
 
         outs = []
         for idx in range(self.num_labels):
-            b, c, d, e = self._extract_b_c_d_e(self.calibration[idx](x[:, idx:idx+1]))
+            b, c, d, e = self._extract_b_c_d_e(self.calibration(x[:, idx*4:(idx+1)*4]))
             if self.evaluate:
                 outs.append(c) # asymptotic performance (sr towards inf)
             else:
@@ -67,8 +67,8 @@ class DIPSnetSmall(nn.Module):
         self.evaluate = evaluate
         self.sampling_embed = FiLM(1, enc_hidden_dim)
         self.encoder = MultipleBranchEncoder(hidden_dim=enc_hidden_dim, num_branches=10, input_size=self.INPUT_SIZE, base_channels=self.BASE_CHANNELS)
-        self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2)
-        self.calibration = nn.ModuleList([CalibratedHead(dec_hidden_dim, 4) for _ in range(self.num_labels)])
+        self.decoder = HillDecoder(in_features=enc_hidden_dim, hidden_dim=dec_hidden_dim, num_blocks=blocks, dropout=0.15, amplify=2, outputs=outputs*4)
+        self.calibration = CalibratedHead(4)
 
     def forward(self, x, sampling_rate, resolution):
         x = self.encoder(x, resolution)
@@ -80,7 +80,7 @@ class DIPSnetSmall(nn.Module):
 
         outs = []
         for idx in range(self.num_labels):
-            b, c, d, e = self._extract_b_c_d_e(self.calibration[idx](x[:, idx:idx+1]))
+            b, c, d, e = self._extract_b_c_d_e(self.calibration(x[:, idx*4:(idx+1)*4]))
             if self.evaluate:
                 outs.append(c) # asymptotic performance (sr towards inf)
             else:

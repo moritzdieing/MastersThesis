@@ -12,7 +12,7 @@ from DipsNet.model.benchmark_weibull import BenchmarkWeibull
 
 from scripts.utils import get_folder_path
 
-def load_predictions(hill_alpha=0):
+def load_predictions(hill_alpha=0, transform_back=True):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
     
@@ -45,7 +45,7 @@ def load_predictions(hill_alpha=0):
         else:
             filename = 'deep-hill-best-model'
             if train_cfg.weibull:
-                model_folder = f'weibullEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model_folder = f'weibull_{get_folder_path(data_cfg, train_cfg.benchmark)}'
                 model = DIPSnet(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -53,7 +53,7 @@ def load_predictions(hill_alpha=0):
                     blocks=model_cfg.dec_blocks,
                 )
             else:
-                model_folder = f'modelEnc_{get_folder_path(data_cfg, train_cfg.benchmark)}'
+                model_folder = f'model_{get_folder_path(data_cfg, train_cfg.benchmark)}'
                 model = DIPSnetBenchmark(
                     in_channels=model_cfg.in_channels,
                     enc_hidden_dim=model_cfg.enc_hidden_dim,
@@ -67,7 +67,7 @@ def load_predictions(hill_alpha=0):
             model=model,
             lr=train_cfg.lr, weight_decay=train_cfg.weight_decay
         )
-        p, t = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], hill_alpha)
+        p, t = evaluate_single_model(lit_model, device, test_loaders[fold], test_stats[fold], hill_alpha, transform_back=transform_back)
         predictions.append(p)
         targets.append(t)
     return predictions, targets, model_folder

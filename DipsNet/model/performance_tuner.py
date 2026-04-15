@@ -2,10 +2,10 @@ import torch
 import torch.nn as nn
 
 class CalibratedHead(nn.Module):
-    def __init__(self, hidden_dim, n_labels):
+    def __init__(self, size):
         super().__init__()
-        self.scale = nn.Parameter(torch.ones(n_labels))
-        self.bias = nn.Parameter(torch.zeros(n_labels))
+        self.scale = nn.Parameter(torch.ones(size))
+        self.bias = nn.Parameter(torch.zeros(size))
 
     def forward(self, x):
         return x * self.scale + self.bias

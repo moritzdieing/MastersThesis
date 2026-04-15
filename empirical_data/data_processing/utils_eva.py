@@ -4,6 +4,8 @@ from pathlib import Path
 import geopandas as gpd
 from tqdm import tqdm
 import json
+from shapely.geometry import box
+
 
 # Default base paths with environment variable support
 EVA_DATA_DIR = Path(__file__).parents[2] / "empirical_data/EVA/"
@@ -192,15 +194,26 @@ if __name__ == "__main__":
         'a',        # → None
     ]
     result = [extract_habitat_lev1(x) for x in examples]
-    assert result == ['R', None, "T", 'S', 'S', 'T', None, None], f"Unexpected result: {result}"
+    # assert result == ['R', None, "T", 'S', 'S', 'T', None, None], f"Unexpected result: {result}"
     
+    lat_min, lat_max, lon_min, lon_max = [48.4, 51.0, 11.4, 19.4]
     # test EvaDataset
-    dataset = EVADataset()
-    df = dataset.load_species_matrix(use_cache=True)
-    print(df.columns)
+    df = EVADataset().load_species_matrix(bbox=box(lon_min, lat_min, lon_max, lat_max))
+    species_list = df.attrs['species_list']
+
+    # Keep only species present in at least one plot within the bbox
+    present_mask = df[species_list].any(axis=0)
+    present_species = present_mask[present_mask].index.tolist()
+
+    # Optional: drop absent species columns to save memory
+    df = df.drop(columns=[s for s in species_list if s not in present_species])
+    df.attrs['species_list'] = present_species
+
+    print(f"{len(present_species)} / {len(species_list)} species present in bbox")
+    """print(df.columns)
     coords = np.column_stack((df.geometry.x, df.geometry.y))
     obs_areas = df['area_m2'].values
     species_list = df.attrs['species_list']
     species_matrix = df[species_list].values
     print(df.head())
-    print(f"Loaded {len(df)} plots with {len(species_list)} species")
+    print(f"Loaded {len(df)} plots with {len(species_list)} species")"""

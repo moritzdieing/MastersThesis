@@ -4,9 +4,8 @@ import pytorch_lightning as pl
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 
 from DipsNet.training.lightning_module import DipsNetLightningModule
-from DipsNet.data.lightning_datamodule import CrossValDataModule
+from DipsNet.data.lightning_datamodule import CrossValDataModule  
 
-    
 def run_training(model, device, train_loaders, val_loaders, test_loaders, train_config, data_config, model_folder, filename, fold):
     
     pl.seed_everything(train_config.seed, workers=True)
@@ -39,6 +38,5 @@ def define_callbacks(train_confing, data_config, model_folder, filename, fold):
         dirpath=f'results/{model_folder}/fold_{fold}',
         filename=filename
     )
-    
     early_stopping = EarlyStopping(monitor='val_loss', patience=train_confing.patience, mode='min')
     return model_checkpoint, early_stopping

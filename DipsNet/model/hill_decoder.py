@@ -21,7 +21,7 @@ class ResidualBlock(nn.Module):
 
 class HillDecoder(nn.Module):
 
-  def __init__(self, in_features=64, hidden_dim=128, num_blocks=2, amplify=2, dropout=0.1, *args, **kwargs):
+  def __init__(self, in_features=64, hidden_dim=128, num_blocks=2, amplify=2, dropout=0.1, outputs=3, *args, **kwargs):
     super().__init__(*args, **kwargs)
     self.hidden_dim = hidden_dim
     self.input_layer = nn.Linear(in_features, self.hidden_dim)
@@ -33,7 +33,7 @@ class HillDecoder(nn.Module):
     ])
 
     # predict all three hill numbers at the same time
-    self.output_layer = nn.Linear(self.hidden_dim, 3)
+    self.output_layer = nn.Linear(self.hidden_dim, outputs)
 
   def forward(self, x):
     x = self.input_norm(self.input_layer(x))

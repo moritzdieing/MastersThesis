@@ -51,7 +51,7 @@ _GRID_CENTERS = None
 
 CONFIG = {
     "output_file_path": 
-        Path(f"data/empirical_data/czechAbl15x15")
+        Path(f"data/empirical_data/czech15x15Abl3d")
     ,
     "env_vars": [
         "bio1",
@@ -69,10 +69,10 @@ CONFIG = {
     "n_splits": 6, # number of spatial folds, should be >=3
     "block_size": 1_000, # Block size in meters (e.g., 20km x 20km)
     "ratio_samples_plots": 1.0, # ratio of genrated train/val/test samples to raw plots, should be ~1
-    "max_side_length": 25, # usually 25 (TODO)
-    "gridded": True,
+    "max_side_length": 15, # usually 25 (TODO)
+    "gridded": False,
     "side_attach": 12,
-    "country": "ned" # or ned, czech, suisse
+    "country": "czech" # or ned, czech, suisse, canada
 }
 
 # for each country as [lat_max, lat_min, lon_max, lon_min]
@@ -175,6 +175,8 @@ def save_compiled_data(
         "n_samples": len(sp_unit_data),
         "columns": list(sp_unit_data.columns),
         "sr_range": [int(sp_unit_data.sr.min()), int(sp_unit_data.sr.max())],
+        "h1_range": [int(sp_unit_data.h1.min()), int(sp_unit_data.h1.max())],
+        "h2_range": [int(sp_unit_data.h2.min()), int(sp_unit_data.h2.max())],
         "res_range": [float(sp_unit_data.resolution.min()), float(sp_unit_data.resolution.max())],
     }
     with open(summary_path, 'w') as f:
@@ -265,7 +267,7 @@ if __name__ == "__main__":
 
     if CONFIG['country'] == 'canada':
         bbox, _bbox = None, None
-        if gridded:
+        if CONFIG['gridded']:
             lat_min, lat_max, lon_min, lon_max = BBOXES[CONFIG['country']]
             bbox = box(lon_min, lat_min, lon_max, lat_max)
             _bbox = box(lon_min-2, lat_min-2, lon_max+2, lat_max+2)
@@ -299,7 +301,7 @@ if __name__ == "__main__":
 
     # these are the files used for the country heatmap
     if CONFIG['gridded']:
-        output_file_path = Path(f"data/empirical_data/test_grid/canada")
+        output_file_path = Path(f"data/empirical_data/test_grid/{CONFIG['country']}_{CONFIG['side_attach']*2+1}")
         output_file_path.mkdir(parents=True, exist_ok=True)
 
     # Assign spatial folds
