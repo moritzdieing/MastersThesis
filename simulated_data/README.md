@@ -1,6 +1,6 @@
 # Synthetic Richness Model Data Generation
 
-Synthetic vegetation plot data is generated using a **radial niche model** implemented in `scripts/synthetic_distribution_model/simulator.py`. The final dataset is produced by:
+Synthetic vegetation plot data is generated using a **radial niche model** implemented in `synthetic_distribution_model/simulator.py`. The final dataset is produced by:
 
 ```
 generate_richness_model_data.py
